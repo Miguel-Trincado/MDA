@@ -1,7 +1,7 @@
 // Contexto de TODO el CRM para el agente (leads, clientes, ejecutivos, Aval, precios, metas...).
 // Cada sección solo se incluye si el usuario tiene habilitado el módulo correspondiente, y los datos
 // ya vienen filtrados por su ejecutivo (dbParaVista). No se envían teléfonos, correos ni RUT.
-import { normalizarBusqueda as nb, parseFechaAMes, esProyectoExcluidoDashboard, normalizarCodigo, limpiarTipologiaLista, stripAccents } from "./helpers";
+import { normalizarBusqueda as nb, parseFechaAMes, parseFechaCompleta, esProyectoExcluidoDashboard, normalizarCodigo, limpiarTipologiaLista, stripAccents } from "./helpers";
 import { MESES_ES_LARGO } from "./constants";
 import { RUT_RE } from "./nominacion";
 
@@ -59,9 +59,25 @@ function resumenDashboard(db, hoy, pregunta) {
   const fila = (mes, o) => `${etiquetaMes(mes)}: cotizaciones ${o.cot} (clientes distintos ${o.ruts.size}) · promesas ${o.prom} · escrituras ${o.escr} · desistimientos ${o.desi}`;
   const L = [];
   L.push("DASHBOARD (mismas cifras del módulo Dashboard del CRM). Reglas: COTIZACIONES = oportunidades (filas) del Aval, ubicadas en el mes de su fecha de cotización; PROMESAS, ESCRITURAS y DESISTIMIENTOS se ubican en el mes de su propia fecha. Se excluyen los proyectos que el Dashboard excluye. Para “cuántas cotizaciones cayeron en [mes] en [proyecto]” usa la línea del mes de ese proyecto; si no piden proyecto, da el total de todos y el desglose por proyecto.");
-  L.push(`Hoy es ${iso(hoy)}; mes actual ${etiquetaMes(`${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, "0")}`)}.`);
+  const DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+  L.push(`Hoy es ${DIAS[hoy.getDay()]} ${iso(hoy)}; mes actual ${etiquetaMes(`${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, "0")}`)}.`);
   const anualT = {};
   Object.entries(total).forEach(([m, o]) => { const y = m.slice(0, 4); const a = (anualT[y] ||= { cot: 0, prom: 0, escr: 0, desi: 0 }); a.cot += o.cot; a.prom += o.prom; a.escr += o.escr; a.desi += o.desi; });
+  // Detalle diario de los últimos 60 días (para “el jueves”, “ayer”, “esta semana”...)
+  const diaDe = (v) => { const d = parseFechaCompleta(v); return d ? d.toISOString().slice(0, 10) : null; };
+  const D = {};
+  base.forEach((r) => {
+    const c = claseEstado(r.estado);
+    const evs = [["cot", diaDe(r.fecha || r.fechaOpp)]];
+    if (c === "prom") evs.push(["prom", diaDe(r.fechaPromesa)]);
+    if (c === "escr") evs.push(["escr", diaDe(r.fechaEscritura)]);
+    if (c === "desi") evs.push(["desi", diaDe(r.fechaDesistimiento)]);
+    evs.forEach(([k, d]) => { if (!d) return; const o = (D[d] ||= { cot: 0, prom: 0, escr: 0, desi: 0, proy: {} }); o[k]++; if (k === "cot") o.proy[r.proyecto] = (o.proy[r.proyecto] || 0) + 1; });
+  });
+  const desde = iso(new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - 60));
+  const dias = [];
+  for (let i = 0; i <= 60; i++) { const d = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - i); const k = iso(d); if (k < desde) break; const o = D[k] || { cot: 0, prom: 0, escr: 0, desi: 0, proy: {} }; dias.push(`- ${k} (${DIAS[d.getDay()]}): cotizaciones ${o.cot}${o.cot ? ` [${Object.entries(o.proy).sort((a, b) => b[1] - a[1]).map(([p, n]) => `${p} ${n}`).join("; ")}]` : ""} · promesas ${o.prom} · escrituras ${o.escr} · desistimientos ${o.desi}`); }
+  L.push("DETALLE DIARIO (últimos 60 días, del más reciente al más antiguo; usa estas líneas para preguntas por un día, “ayer”, “el jueves”, “esta semana” o “la semana pasada”, sumando los días que correspondan):\n" + dias.join("\n"));
   L.push("TODOS LOS PROYECTOS por año: " + Object.entries(anualT).sort().map(([y, a]) => `${y}: cotizaciones ${a.cot}, promesas ${a.prom}, escrituras ${a.escr}, desistimientos ${a.desi}`).join(" | "));
   L.push("TODOS LOS PROYECTOS (por mes):\n" + ultimos(total).reverse().map((m) => "- " + fila(m, total[m])).join("\n"));
   const todos = (k) => base.filter((r) => eventos(r).some(([e]) => e === k)).length;
@@ -77,6 +93,27 @@ function resumenDashboard(db, hoy, pregunta) {
     const ult = ultimos(t, 2).reverse();
     if (ult.length) L.push("  Cotizaciones por tipología: " + ult.map((m) => `${m}: ${Object.entries(t[m]).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(", ")}`).join(" | "));
   });
+  // Promesas con sus clientes, por proyecto y mes (últimos 6 meses)
+  const PR = {}; // proyecto -> mes -> [filas]
+  base.forEach((r) => {
+    if (claseEstado(r.estado) !== "prom") return;
+    const mes = mesDe(r.fechaPromesa);
+    if (!mes) return;
+    ((PR[r.proyecto] ||= {})[mes] ||= []).push(r);
+  });
+  const mesesProm = [...new Set(Object.values(PR).flatMap((m) => Object.keys(m)))].sort().slice(-6);
+  if (mesesProm.length) {
+    const bloques = [];
+    Object.entries(PR).forEach(([proy, meses]) => {
+      mesesProm.slice().reverse().forEach((m) => {
+        const f = (meses[m] || []).sort((a, b) => String(diaDe(a.fechaPromesa)).localeCompare(String(diaDe(b.fechaPromesa))));
+        if (!f.length) return;
+        const porEj = {}; f.forEach((r) => { const e = r.ejecutivo || "(sin ejecutivo)"; porEj[e] = (porEj[e] || 0) + 1; });
+        bloques.push(`${proy} · ${etiquetaMes(m)}: ${f.length} promesas (por ejecutivo: ${Object.entries(porEj).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(", ")})\n` + f.slice(0, 80).map((r) => `  - ${diaDe(r.fechaPromesa) || "—"} · ${r.cliente || "—"} · unidad ${r.lote || "—"} · ${tipo(r)} · ejecutivo ${r.ejecutivo || "—"}`).join("\n") + (f.length > 80 ? `\n  (se muestran 80 de ${f.length})` : ""));
+      });
+    });
+    L.push("\nPROMESAS CON SUS CLIENTES (por proyecto y mes, últimos 6 meses; estado Promesada, ubicadas por su fecha de promesa; para preguntas como “qué clientes prometieron en [mes] en [proyecto]”):\n" + bloques.join("\n"));
+  }
   const em = ultimos(E, 2).reverse();
   if (em.length) L.push("\nCOTIZACIONES POR EJECUTIVO: " + em.map((m) => `${m}: ${Object.entries(E[m]).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(", ")}`).join(" | "));
   void pregunta;
