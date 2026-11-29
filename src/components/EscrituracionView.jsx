@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { Upload, Download, X, Plus, Trash2, Save, RefreshCw, Sparkles, ChevronDown } from "lucide-react";
 import { PageHeader, PAGE_CLASS } from "./Shared";
-import { fetchEscrituracion, guardarEscrituracionConfigRemote, guardarCasoEscrituracionRemote, subirDocumentoRemote, descargarDocumentoRemote } from "../lib/db";
+import { fetchNominacion, fetchEscrituracion, guardarEscrituracionConfigRemote, guardarCasoEscrituracionRemote, subirDocumentoRemote, descargarDocumentoRemote } from "../lib/db";
 import { ETAPAS, RESP_TIPOS, GATE, cfgEfectiva, cfgParaGuardar, calcularCaso, estadoDoc, estadoFecha, quien, unidadesSendero, CLAVE_PROYECTO, isoDe, hoyLocal, fmtCorta, fmtLarga, diasCorridos } from "../lib/escrituracion";
 import AgenteEscrituracion from "./AgenteEscrituracion";
+import { armarLista } from "../lib/nominacion";
 import EnsenarAgente from "./EnsenarAgente";
 import { descargarBlob, nombreSeguro } from "../lib/zip";
 
@@ -33,6 +34,8 @@ export default function EscrituracionView({ db, esAdmin, esGestor, miEjecutivo, 
     try { setData(await fetchEscrituracion()); setError(""); } catch (e) { setError(e.message || "Error"); setData({ config: {}, casos: [] }); }
   }
   useEffect(() => { cargar(); }, []);
+  const [nomFilas, setNomFilas] = useState([]);
+  useEffect(() => { fetchNominacion().then(setNomFilas).catch(() => setNomFilas([])); }, []);
 
   const cfg = useMemo(() => cfgEfectiva(data?.config), [data]);
   const unidades = useMemo(() => unidadesSendero(db.avalCompleto), [db.avalCompleto]);
@@ -40,6 +43,7 @@ export default function EscrituracionView({ db, esAdmin, esGestor, miEjecutivo, 
   const casos = useMemo(() => todosCasos.filter((c) => c.clave !== CLAVE_PROYECTO), [todosCasos]);
   const proyecto = useMemo(() => todosCasos.find((c) => c.clave === CLAVE_PROYECTO) || { clave: CLAVE_PROYECTO, proyecto: "SENDERO DEL MONTE", datos: {} }, [todosCasos]);
   const filas = useMemo(() => casos.map((c) => ({ c, k: calcularCaso(c.datos, cfg, hoy) })), [casos, cfg, hoy]);
+  const nomin = useMemo(() => armarLista(nomFilas, unidades), [nomFilas, unidades]);
   const faltan = unidades.filter((u) => !casos.some((c) => c.clave === u.clave));
 
   async function guardarCaso(c) {
@@ -113,7 +117,7 @@ export default function EscrituracionView({ db, esAdmin, esGestor, miEjecutivo, 
           </div>
         </>
       ) : tab === "agente" ? (
-        <AgenteEscrituracion esAdmin={!!esAdmin} avisar={avisar} filas={filas} cfg={cfg} hoy={hoy} proyecto={proyecto} esGestor={!!esGestor} miEjecutivo={miEjecutivo} usuario={usuario || ""} onAbrir={setFicha} />
+        <AgenteEscrituracion esAdmin={!!esAdmin} avisar={avisar} filas={filas} cfg={cfg} hoy={hoy} proyecto={proyecto} esGestor={!!esGestor} miEjecutivo={miEjecutivo} usuario={usuario || ""} nomin={nomin} onAbrir={setFicha} />
       ) : tab === "venc" ? (
         <Vencimientos filas={filas} cfg={cfg} hoy={hoy} onAbrir={setFicha} proyecto={proyecto} onGuardar={guardarCaso} avisar={avisar} />
       ) : tab === "ensenar" ? (
@@ -126,7 +130,7 @@ export default function EscrituracionView({ db, esAdmin, esGestor, miEjecutivo, 
         <>
           <div className={`fixed right-5 bottom-20 z-[85] w-[min(430px,calc(100vw-2.5rem))] max-h-[calc(100vh-8rem)] overflow-auto bg-white border border-[#D5DDEE] rounded-2xl shadow-2xl ${flotante ? "" : "hidden"}`}>
             <div className="sticky top-0 z-10 bg-[#0F3D66] text-white px-4 py-2.5 flex items-center justify-between rounded-t-2xl"><span className="text-sm font-semibold inline-flex items-center gap-2"><Sparkles size={15} /> Agente de Escrituración</span><button onClick={() => setFlotante(false)} title="Minimizar"><ChevronDown size={18} /></button></div>
-            <AgenteEscrituracion soloPanel esAdmin={!!esAdmin} avisar={avisar} filas={filas} cfg={cfg} hoy={hoy} proyecto={proyecto} esGestor={!!esGestor} miEjecutivo={miEjecutivo} usuario={usuario || ""} onAbrir={(k) => { setFicha(k); setFlotante(false); }} />
+            <AgenteEscrituracion soloPanel esAdmin={!!esAdmin} avisar={avisar} filas={filas} cfg={cfg} hoy={hoy} proyecto={proyecto} esGestor={!!esGestor} miEjecutivo={miEjecutivo} usuario={usuario || ""} nomin={nomin} onAbrir={(k) => { setFicha(k); setFlotante(false); }} />
           </div>
           <button onClick={() => setFlotante((v) => !v)} title="Agente de Escrituración" className="fixed right-5 bottom-5 z-[85] h-12 pl-4 pr-5 rounded-full bg-[#0F3D66] hover:bg-[#1E5AA8] text-white shadow-xl inline-flex items-center gap-2 text-sm font-medium"><Sparkles size={17} /> Agente</button>
         </>

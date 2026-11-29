@@ -5,40 +5,12 @@ import { PageHeader, PAGE_CLASS } from "./Shared";
 import { fetchNominacion, guardarNominacionRemote, guardarCasoEscrituracionRemote, subirDocumentoRemote, descargarDocumentoRemote } from "../lib/db";
 import { unidadesSendero, rutClave, isoDe, hoyLocal, parseISO, fmtLarga } from "../lib/escrituracion";
 import { crearZip, nombreSeguro, descargarBlob } from "../lib/zip";
+import { DOCS, est, info, armarLista } from "../lib/nominacion";
 
-const DOCS = [
-  { c: "Comprobante RUKAN", nom: "Comprobante de postulación y/o reserva (RUKAN) con firmas de receptor y postulante", req: 1 },
-  { c: "Cert. subsidio", nom: "Copia Certificado de Subsidio (anverso y reverso) debidamente firmado", req: 0 },
-  { c: "Decl. jurada", nom: "Declaración jurada de postulación (debidamente firmada)", req: 1 },
-  { c: "Núcleo familiar", nom: "Declaración de núcleo familiar y de no propiedad habitacional (firmada)", req: 1 },
-  { c: "Cédula postulante", nom: "Copia cédula de identidad por ambos lados del postulante", req: 1 },
-  { c: "Cédula cónyuge / núcleo", nom: "Copia cédula por ambos lados del cónyuge o mayor de 18 años del núcleo", req: 0 },
-  { c: "Perm. extranjería", nom: "SI CORRESPONDE: Certificado de permanencia definitiva (Depto. de Extranjería)", req: 0 },
-  { c: "Perm. PDI", nom: "SI CORRESPONDE: Certificado de permanencia definitiva (PDI)", req: 0 },
-  { c: "Info. Rukan", nom: "Información Persona Rukan", req: 1 },
-];
 const IC = { ok: "✓", na: "–", pend: "●", venc: "✕", obs: "!" };
 const TL = { ok: "Cargado", na: "No aplica", pend: "Pendiente", venc: "Vencido", obs: "Con observación" };
 const CL = { ok: "bg-emerald-50 text-emerald-700", na: "bg-stone-100 text-stone-400", pend: "bg-amber-50 text-amber-700", venc: "bg-rose-50 text-rose-600", obs: "bg-orange-50 text-orange-600" };
 
-function est(raw, req) {
-  const v = String(raw || "").trim();
-  const u = v.toUpperCase();
-  if (!v) return req ? { t: "pend", note: "Sin cargar" } : { t: "na", note: "" };
-  if (/^N\/?A$/.test(u) || u === "NO APLICA") return { t: "na", note: "" };
-  if (u === "OK" || u === "OK AMBOS") return { t: "ok", note: "" };
-  if (u.startsWith("PENDIENTE")) return { t: "pend", note: v };
-  if (u.includes("VENCI")) return { t: "venc", note: v };
-  return { t: "obs", note: v };
-}
-function info(r) {
-  const ds = DOCS.map((d, i) => est(r.docs?.[i], d.req));
-  const req = ds.filter((x) => x.t !== "na").length;
-  const ok = ds.filter((x) => x.t === "ok" || x.t === "obs").length;
-  const pend = ds.filter((x) => x.t === "pend" || x.t === "venc").length;
-  const ren = String(r.estado || "").toUpperCase().includes("RENUNCIA");
-  return { ds, req, ok, pend, pct: req ? Math.round((ok / req) * 100) : 100, comp: !pend && !ren, ren };
-}
 const Ic = ({ t, title }) => <span title={title} className={`inline-flex w-6 h-6 rounded-full items-center justify-center text-[12px] font-bold ${CL[t]}`}>{IC[t]}</span>;
 const Btn = ({ children, onClick, disabled, pri, className = "" }) => (
   <button onClick={onClick} disabled={disabled} className={`h-9 px-3 text-[12.5px] rounded-xl border inline-flex items-center gap-1.5 whitespace-nowrap disabled:opacity-40 ${pri ? "bg-[#0F3D66] border-[#0F3D66] text-white hover:bg-[#1E5AA8]" : "border-[#1E5AA8] text-[#1E5AA8] bg-white hover:bg-[#EAF1FF]"} ${className}`}>{children}</button>
@@ -93,17 +65,7 @@ export default function NominacionView({ db, esAdmin, onIrEscrituracion }) {
 
   const unidades = useMemo(() => unidadesSendero(db.avalCompleto), [db.avalCompleto]);
   // Clientes guardados + clientes promesados del Aval que aún no tienen carpeta
-  const lista = useMemo(() => {
-    const base = (filas || []).map((r) => ({ ...r, docs: r.docs || {}, archivos: r.archivos || {} }));
-    const ruts = new Set(base.map((r) => r.rut));
-    const nuevos = [];
-    unidades.forEach((u) => {
-      if (!u.rut || ruts.has(u.rut)) return;
-      ruts.add(u.rut);
-      nuevos.push({ rut: u.rut, proyecto: u.proyecto, nombre: u.cliente, estado: "Promesada", docs: {}, archivos: {}, _nuevo: true });
-    });
-    return [...base, ...nuevos].map((r, i) => ({ ...r, n: r.n || base.length + i + 1 }));
-  }, [filas, unidades]);
+  const lista = useMemo(() => armarLista(filas, unidades), [filas, unidades]);
 
   const A = useMemo(() => lista.map((r) => ({ r, x: info(r) })), [lista]);
   const L = A.filter(({ r, x }) => (!F.q || `${r.nombre} ${r.rut}`.toLowerCase().includes(F.q.toLowerCase())) && (!F.prog || r.programa === F.prog) && (!F.marca || r.marca === F.marca)
@@ -114,7 +76,7 @@ export default function NominacionView({ db, esAdmin, onIrEscrituracion }) {
   const nArch = (r) => Object.keys(r.archivos || {}).length;
 
   async function guardar(row) {
-    const { _nuevo, ...limpio } = row;
+    const { _nuevo, ejecutivo: _ej, ...limpio } = row; // “ejecutivo” solo se usa para el agente; no es columna
     setFilas((f) => { const k = (f || []).filter((x) => x.rut !== row.rut); return [...k, { ...limpio }]; });
     try { await guardarNominacionRemote([limpio]); } catch (e) { avisar(`No se pudo guardar: ${e.message}`); await cargar(); }
   }

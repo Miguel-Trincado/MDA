@@ -7,7 +7,7 @@ import AgenteLibre from "./AgenteLibre";
 
 const COL = { bad: "bg-rose-50 text-rose-600", warn: "bg-amber-50 text-amber-700", pend: "bg-stone-100 text-stone-500", ok: "bg-emerald-50 text-emerald-700" };
 const TXT = { bad: "Vencido", warn: "Por vencer", pend: "Pendiente", ok: "En plazo" };
-const SUGERIDAS = ["¿Qué tengo pendiente hoy?", "¿Qué unidades están vencidas?", "¿Qué debo revisar antes de enviar el borrador a notaría?", "¿Qué hago si el CBR emite reparos?", "¿Cómo funciona el alzamiento de hipoteca?", "Compara el borrador adjunto con la promesa", "Genera el informe de cierre de una unidad"];
+const SUGERIDAS = ["¿Qué tengo pendiente hoy?", "¿Qué unidades están vencidas?", "¿Qué debo revisar antes de enviar el borrador a notaría?", "¿Qué hago si el CBR emite reparos?", "¿Cómo funciona el alzamiento de hipoteca?", "Compara el borrador adjunto con la promesa", "Genera el informe de cierre de una unidad", "¿Quiénes están pendientes de nominar?", "¿Qué documentos faltan por cliente en Nominación?", "¿Qué le falta al RUT 12.345.678-9 para nominar?"];
 
 function Item({ x }) {
   return (
@@ -22,16 +22,16 @@ function Item({ x }) {
   );
 }
 
-export default function AgenteEscrituracion({ esAdmin, avisar, filas, cfg, hoy, proyecto, esGestor, miEjecutivo, usuario, onAbrir, soloPanel = false }) {
+export default function AgenteEscrituracion({ esAdmin, avisar, filas, cfg, hoy, proyecto, esGestor, miEjecutivo, usuario, onAbrir, nomin = [], soloPanel = false }) {
   const ejecutivos = useMemo(() => [...new Set(filas.map((f) => f.c.ejecutivo).filter(Boolean))].sort(), [filas]);
   const [ej, setEj] = useState(esGestor ? "" : miEjecutivo || "");
   const alcance = esGestor ? ej : miEjecutivo || "";
-  const p = useMemo(() => pendientes({ filas, cfg, hoy, proyecto, ejecutivo: alcance }), [filas, cfg, hoy, proyecto, alcance]);
+  const p = useMemo(() => pendientes({ filas, cfg, hoy, proyecto, ejecutivo: alcance, nomin }), [filas, cfg, hoy, proyecto, alcance, nomin]);
   const [msgs, setMsgs] = useState([]);
   const [txt, setTxt] = useState("");
   const [cargando, setCargando] = useState(false);
   const [adjuntos, setAdjuntos] = useState([]);
-  const anonimo = useMemo(() => crearAnonimizador(filas), [filas]);
+  const anonimo = useMemo(() => crearAnonimizador(filas, nomin), [filas, nomin]);
   const [verIA, setVerIA] = useState(!!cfg.ia);
   useEffect(() => { setVerIA(!!cfg.ia); }, [cfg.ia]);
   const unidadesDoc = useMemo(() => filas.filter(({ c }) => [...Object.values(c.datos.docs || {})].some((x) => x?.path)), [filas]);
@@ -90,7 +90,7 @@ export default function AgenteEscrituracion({ esAdmin, avisar, filas, cfg, hoy, 
       const r = await fetch("/api/agente-escrituracion", {
         method: "POST",
         headers: { "content-type": "application/json", Authorization: `Bearer ${s?.session?.access_token || ""}` },
-        body: JSON.stringify({ adjuntos: adj, mensajes: hist.map((m) => ({ role: m.role, content: anonimo.anon(m.content) })), contexto: anonimo.anon(contextoAgente({ filas, cfg, hoy, proyecto, ejecutivo: alcance, usuario, pregunta: q })) }),
+        body: JSON.stringify({ adjuntos: adj, mensajes: hist.map((m) => ({ role: m.role, content: anonimo.anon(m.content) })), contexto: anonimo.anon(contextoAgente({ filas, cfg, hoy, proyecto, ejecutivo: alcance, usuario, pregunta: q, nomin })) }),
       });
       const ct = r.headers.get("content-type") || "";
       if (r.ok && ct.includes("ndjson")) {
@@ -145,7 +145,7 @@ export default function AgenteEscrituracion({ esAdmin, avisar, filas, cfg, hoy, 
       marcar(i, { aprender: null, aprendido: esAdmin ? "Guardado en el conocimiento del agente ✓" : "Propuesta enviada al administrador ✓" });
     } catch (e) { avisar?.(`No se pudo guardar: ${e.message}`); }
   }
-  const lista = (arr, vacio) => (arr.length ? arr.slice(0, 40).map((x, i) => <div key={i} onClick={() => x.clave && onAbrir(x.clave)} className={x.clave ? "cursor-pointer hover:bg-[#F8FAFF]" : ""}><Item x={x} /></div>) : <p className="text-sm text-stone-400 py-3">{vacio}</p>);
+  const lista = (arr, vacio, max = 40) => (arr.length ? arr.slice(0, max).map((x, i) => <div key={i} onClick={() => x.clave && onAbrir(x.clave)} className={x.clave ? "cursor-pointer hover:bg-[#F8FAFF]" : ""}><Item x={x} /></div>) : <p className="text-sm text-stone-400 py-3">{vacio}</p>);
   const T = ({ children }) => <div className="text-[11px] font-extrabold tracking-wider text-[#13234A] mb-1 mt-3 first:mt-0">{children}</div>;
 
   return (
@@ -159,12 +159,15 @@ export default function AgenteEscrituracion({ esAdmin, avisar, filas, cfg, hoy, 
           <T>LE TOCA AL EJECUTIVO ({p.suyos.length})</T>{lista(p.suyos, "Sin pendientes por ahora 🎉")}
           <T>EN ESPERA DE TERCEROS ({p.terceros.length})</T>{lista(p.terceros, "Nada en espera de terceros.")}
           <T>PROYECTO ({p.proyecto.length})</T>{lista(p.proyecto, "Sin alertas del proyecto.")}
+          {nomin.length > 0 && <><T>NOMINACIÓN · DOCUMENTOS FALTANTES ({p.nominacion.length})</T>
+            <div className="text-[11.5px] text-stone-500 mb-1">{p.nomResumen.nominados} nominados · {p.nomResumen.porNominar} por nominar ({p.nomResumen.listos} listos, {p.nomResumen.porNominar - p.nomResumen.listos} con algo pendiente)</div>
+            {lista(p.nominacion, "Todos los clientes por nominar tienen su carpeta completa.", 500)}</>}
         </div>
       </div>}
       <div className={soloPanel ? "p-3" : "bg-white border border-[#EEF1F8] rounded-2xl p-4 shadow-card"}>
         <div className="flex items-center justify-between mb-3"><div className="flex items-center gap-2 text-[11px] font-extrabold tracking-wider text-[#13234A]"><Sparkles size={14} className="text-[#1E5AA8]" /> {verIA && cfg.ia ? "CHAT CON IA" : "AGENTE · MODO SIN IA (GRATIS)"}</div>
           {cfg.ia && <button onClick={() => setVerIA(!verIA)} className="text-xs px-3 h-8 rounded-xl border border-[#1E5AA8] text-[#1E5AA8] bg-white hover:bg-[#EAF1FF]">{verIA ? "Buscar sin IA (gratis)" : "Conversar con la IA"}</button>}</div>
-        {!(verIA && cfg.ia) && <AgenteLibre filas={filas} cfg={cfg} hoy={hoy} proyecto={proyecto} onAbrir={onAbrir} />}
+        {!(verIA && cfg.ia) && <AgenteLibre filas={filas} cfg={cfg} hoy={hoy} proyecto={proyecto} onAbrir={onAbrir} nomin={nomin} ejecutivo={alcance} />}
         {verIA && cfg.ia && (
       <div className={`flex flex-col ${soloPanel ? "h-[430px]" : "h-[640px]"}`}>
         

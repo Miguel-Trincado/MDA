@@ -5,6 +5,7 @@ import { fragmentosProcedimiento } from "../lib/procedimiento";
 import { buscar, fragmentar, tokens, norm } from "../lib/buscador";
 import { revisarUnidad } from "../lib/agenteEscrituracion";
 import { fmtLarga } from "../lib/escrituracion";
+import NominacionAgente from "./NominacionAgente";
 
 const SUG = ["requisitos del banco", "reparos del CBR", "alzamiento de hipoteca", "control antes de la notaría", "tasación", "firma del cliente"];
 const COL = { ok: "bg-emerald-50 text-emerald-700", warn: "bg-amber-50 text-amber-700", bad: "bg-rose-50 text-rose-600", pend: "bg-stone-100 text-stone-500" };
@@ -16,7 +17,7 @@ function Resaltado({ texto, q }) {
   return texto.split(/(\s+)/).map((w, i) => (re.test(norm(w)) ? <mark key={i} className="bg-yellow-100 rounded px-0.5">{w}</mark> : w));
 }
 
-export default function AgenteLibre({ filas, cfg, hoy, proyecto, onAbrir, unidadInicial }) {
+export default function AgenteLibre({ filas, cfg, hoy, proyecto, onAbrir, unidadInicial, nomin = [], ejecutivo = "" }) {
   const [modo, setModo] = useState("buscar");
   const [q, setQ] = useState("");
   const [fichas, setFichas] = useState([]);
@@ -33,7 +34,7 @@ export default function AgenteLibre({ filas, cfg, hoy, proyecto, onAbrir, unidad
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex gap-2"><Tab k="buscar" t="Buscar en el conocimiento" /><Tab k="unidad" t="Revisar una unidad" /></div>
+      <div className="flex gap-2"><Tab k="buscar" t="Buscar en el conocimiento" /><Tab k="unidad" t="Revisar una unidad" /><Tab k="nom" t="Nominación" /></div>
       {modo === "buscar" ? (
         <>
           <div className="relative"><Search size={15} className="absolute left-3 top-3.5 text-stone-400" /><input className="w-full h-11 pl-9 pr-3 rounded-xl border border-[#D5DDEE] text-sm" placeholder="Busca en el procedimiento y en lo que le enseñaste (ej.: reparos del CBR)" value={q} onChange={(e) => setQ(e.target.value)} /></div>
@@ -49,6 +50,8 @@ export default function AgenteLibre({ filas, cfg, hoy, proyecto, onAbrir, unidad
               </div>))}
           </div>
         </>
+      ) : modo === "nom" ? (
+        <NominacionAgente nomin={nomin} hoy={hoy} ejecutivo={ejecutivo} />
       ) : (
         <>
           <select className="h-11 px-3 rounded-xl border border-[#D5DDEE] text-sm bg-white" value={clave} onChange={(e) => setClave(e.target.value)}><option value="">Elige una unidad…</option>{filas.map(({ c }) => <option key={c.clave} value={c.clave}>{c.unidad || c.clave} · {c.cliente}</option>)}</select>

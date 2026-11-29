@@ -1,5 +1,6 @@
 // Pendientes por usuario y contexto para el agente de Escrituración.
 // Todo se calcula en el navegador con los mismos datos que ve el usuario.
+import { contextoNominacion, enAlcanceNom, resumen } from "./nominacion";
 import { ETAPAS, estadoDoc, estadoFecha, quien, fmtLarga, fmtCorta, diasCorridos } from "./escrituracion";
 
 const ETAPA_DOC = { 2: 2, 3: 2, 4: 1, 5: 3 }; // id de documento por unidad -> etapa (índice) desde la que se exige
@@ -7,7 +8,7 @@ const SEV = { bad: 0, warn: 1, pend: 2, ok: 3 };
 
 // Devuelve { suyos, terceros, proyecto } ordenados por gravedad.
 // ejecutivo: nombre del ejecutivo cuyos casos se miran ("" = todos).
-export function pendientes({ filas, cfg, hoy, proyecto, ejecutivo }) {
+export function pendientes({ filas, cfg, hoy, proyecto, ejecutivo, nomin = [] }) {
   const suyos = [];
   const terceros = [];
   const norm = (s) => String(s || "").trim().toLowerCase();
@@ -44,7 +45,9 @@ export function pendientes({ filas, cfg, hoy, proyecto, ejecutivo }) {
     else if (e.est === "pend") proy.push({ sev: "pend", texto: `${d.nom} (proyecto): sin cargar`, detalle: "" });
   });
   const ord = (a, b) => SEV[a.sev] - SEV[b.sev];
-  return { suyos: suyos.sort(ord), terceros: terceros.sort(ord), proyecto: proy.sort(ord) };
+  const S = resumen(enAlcanceNom(nomin, ejecutivo), hoy);
+  const nominacion = S.conFaltantes.filter((o) => o.e.estado === "por_nominar").map((o) => ({ sev: o.e.faltan.some((f) => f.venc) ? "bad" : "pend", texto: `${o.r.nombre} · ${o.r.rut}`, detalle: `Faltan: ${o.e.faltan.map((f) => `${f.corto} (${f.motivo})`).join(", ")}` })).sort(ord);
+  return { suyos: suyos.sort(ord), terceros: terceros.sort(ord), proyecto: proy.sort(ord), nominacion, nomResumen: { total: S.total, nominados: S.nominados.length, porNominar: S.porNominar.length, listos: S.listos.length } };
 }
 
 const MAX_UNIDADES = 60;
@@ -58,7 +61,7 @@ function unidadesParaContexto(enAlcance, pregunta) {
 }
 
 // Texto compacto con los datos que el agente puede usar (ya filtrado para el usuario).
-export function contextoAgente({ filas, cfg, hoy, proyecto, ejecutivo, usuario, pregunta = "" }) {
+export function contextoAgente({ filas, cfg, hoy, proyecto, ejecutivo, usuario, pregunta = "", nomin = [] }) {
   const p = pendientes({ filas, cfg, hoy, proyecto, ejecutivo });
   const L = [];
   L.push(`Fecha de hoy: ${fmtLarga(hoy)}. Usuario: ${usuario}. Alcance: ${ejecutivo ? `unidades del ejecutivo ${ejecutivo}` : "todas las unidades del proyecto"}.`);
@@ -79,6 +82,8 @@ export function contextoAgente({ filas, cfg, hoy, proyecto, ejecutivo, usuario, 
     return `- ${c.unidad || c.clave} · ${c.cliente} · RUT ${c.rut || "—"} · ej. ${c.ejecutivo || "—"} · banco ${c.banco || "por definir"} · modalidad ${({ hipotecario: "crédito hipotecario sin subsidio", contado: "contado" })[c.datos.modalidad] || "subsidio DS19 con crédito hipotecario"} · ${k.estado === "done" ? "TERMINADA" : `etapa ${ETAPAS[k.etapa][0]}, paso actual ${k.actual.n} ${k.actual.nom} (${k.dias}/${k.sla} d, ${k.estado})`} · inicio ${c.datos.inicio || "—"} · reparos CBR ${c.datos.rep ? "sí" : "no"} · pasos terminados [${hechos}] · docs ${docs}`;
   }).join("\n"));
   L.push("Bancos configurados: " + cfg.bancos.join(", "));
+  const nom = contextoNominacion({ lista: nomin, hoy, pregunta, ejecutivo });
+  if (nom) L.push("\n" + nom);
   return L.join("\n");
 }
 
@@ -117,13 +122,24 @@ const GATE_ITEMS = [
 // Los nombres de clientes y los RUT nunca salen del navegador: se reemplazan por alias
 // (Cliente_A1) al enviar y se vuelven a poner al mostrar la respuesta.
 const esc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-export function crearAnonimizador(filas) {
+export function crearAnonimizador(filas, extras = []) {
   const usados = new Set();
   const pares = [];
   for (const { c } of filas) {
     const nombre = String(c.cliente || "").trim();
     if (nombre.length < 4) continue;
     let alias = `Cliente_${String(c.unidad || c.clave).replace(/[^A-Za-z0-9]/g, "")}`;
+    while (usados.has(alias)) alias += "x";
+    usados.add(alias);
+    pares.push([nombre, alias]);
+  }
+  // Clientes de Nominación que no están en Escrituración: alias Cliente_N<n>
+  const ya = new Set(pares.map(([n]) => n.toLowerCase()));
+  for (const r of extras) {
+    const nombre = String(r.nombre || "").trim();
+    if (nombre.length < 4 || ya.has(nombre.toLowerCase())) continue;
+    ya.add(nombre.toLowerCase());
+    let alias = `Cliente_N${r.n}`;
     while (usados.has(alias)) alias += "x";
     usados.add(alias);
     pares.push([nombre, alias]);
