@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Upload, Download, X, Plus, Trash2, Save, RefreshCw, Sparkles, ChevronDown } from "lucide-react";
+import { Upload, Download, X, Plus, Trash2, Save, RefreshCw } from "lucide-react";
 import { PageHeader, PAGE_CLASS } from "./Shared";
 import { fetchNominacion, fetchEscrituracion, guardarEscrituracionConfigRemote, guardarCasoEscrituracionRemote, subirDocumentoRemote, descargarDocumentoRemote } from "../lib/db";
 import { ETAPAS, RESP_TIPOS, GATE, cfgEfectiva, cfgParaGuardar, calcularCaso, estadoDoc, estadoFecha, quien, unidadesSendero, CLAVE_PROYECTO, isoDe, hoyLocal, fmtCorta, fmtLarga, diasCorridos } from "../lib/escrituracion";
@@ -19,14 +19,13 @@ const Card = ({ title, children, className = "" }) => (
   <div className={`bg-white border border-[#EEF1F8] rounded-2xl p-4 shadow-card ${className}`}>{title && <div className="text-[11px] font-extrabold tracking-wider text-[#13234A] mb-3">{title}</div>}{children}</div>
 );
 
-export default function EscrituracionView({ db, esAdmin, esGestor, miEjecutivo, usuario }) {
+export default function EscrituracionView({ db, esAdmin, esGestor, miEjecutivo, usuario, abrirClave, onAbierto }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [tab, setTab] = useState("seg");
   const [ficha, setFicha] = useState(null);
   const [F, setF] = useState({ q: "", est: "", etapa: "" });
   const [aviso, setAviso] = useState("");
-  const [flotante, setFlotante] = useState(false);
   const hoy = useMemo(() => hoyLocal(), []);
   const avisar = (m) => { setAviso(m); clearTimeout(window.__escT); window.__escT = setTimeout(() => setAviso(""), 4000); };
 
@@ -60,6 +59,7 @@ export default function EscrituracionView({ db, esAdmin, esGestor, miEjecutivo, 
 
   const L = filas.filter(({ c, k }) => (!F.q || `${c.cliente} ${c.unidad} ${c.rut}`.toLowerCase().includes(F.q.toLowerCase())) && (!F.est || k.estado === F.est) && (F.etapa === "" || k.etapa === +F.etapa));
   const cnt = (e) => filas.filter((f) => f.k.estado === e).length;
+  useEffect(() => { if (abrirClave && data !== null) { setFicha(abrirClave); onAbierto?.(); } }, [abrirClave, data]);
   const fr = ficha ? filas.find((f) => f.c.clave === ficha) : null;
   const kpi = (v, t, col, est) => (
     <button key={t} onClick={() => setF({ ...F, est: F.est === est ? "" : est })} className={`text-left bg-white border rounded-2xl p-4 h-[92px] shadow-card ${F.est === est && est ? "border-[#1E5AA8] ring-2 ring-[#1E5AA8]/20" : "border-[#EEF1F8]"}`}>
@@ -126,15 +126,6 @@ export default function EscrituracionView({ db, esAdmin, esGestor, miEjecutivo, 
         <Config cfg={cfg} onGuardar={guardarCfg} />
       )}
 
-      {data !== null && (
-        <>
-          <div className={`fixed right-5 bottom-20 z-[85] w-[min(430px,calc(100vw-2.5rem))] max-h-[calc(100vh-8rem)] overflow-auto bg-white border border-[#D5DDEE] rounded-2xl shadow-2xl ${flotante ? "" : "hidden"}`}>
-            <div className="sticky top-0 z-10 bg-[#0F3D66] text-white px-4 py-2.5 flex items-center justify-between rounded-t-2xl"><span className="text-sm font-semibold inline-flex items-center gap-2"><Sparkles size={15} /> Agente de Escrituración</span><button onClick={() => setFlotante(false)} title="Minimizar"><ChevronDown size={18} /></button></div>
-            <AgenteEscrituracion soloPanel esAdmin={!!esAdmin} avisar={avisar} filas={filas} cfg={cfg} hoy={hoy} proyecto={proyecto} esGestor={!!esGestor} miEjecutivo={miEjecutivo} usuario={usuario || ""} nomin={nomin} onAbrir={(k) => { setFicha(k); setFlotante(false); }} />
-          </div>
-          <button onClick={() => setFlotante((v) => !v)} title="Agente de Escrituración" className="fixed right-5 bottom-5 z-[85] h-12 pl-4 pr-5 rounded-full bg-[#0F3D66] hover:bg-[#1E5AA8] text-white shadow-xl inline-flex items-center gap-2 text-sm font-medium"><Sparkles size={17} /> Agente</button>
-        </>
-      )}
       {fr && <Ficha caso={fr.c} k={fr.k} cfg={cfg} hoy={hoy} proyecto={proyecto} onCerrar={() => setFicha(null)} onGuardar={guardarCaso} avisar={avisar} />}
     </div>
   );

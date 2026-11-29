@@ -14,6 +14,7 @@ const Comisiones = lazy(() => import("./components/Comisiones"));
 const MisComisiones = lazy(() => import("./components/MisComisiones"));
 const NominacionView = lazy(() => import("./components/NominacionView"));
 const EscrituracionView = lazy(() => import("./components/EscrituracionView"));
+const AgenteFlotante = lazy(() => import("./components/AgenteFlotante"));
 const MetasView = lazy(() => import("./components/MetasView"));
 const UsuariosPanel = lazy(() => import("./components/UsuariosPanel"));
 const CuotasPagos = lazy(() => import("./components/CuotasPagos"));
@@ -62,6 +63,7 @@ function AppInner() {
   const desbloqueado = !!authSession;
   // Rol: "admin" ve todo; "ejecutiva" solo ve sus comisiones (y no Jefa ni
   // Carga); "sinperfil" (usuario creado pero sin vincular) queda limitado.
+  const [abrirClave, setAbrirClave] = useState("");
   const { rol, ejecutivo: miEjecutivo, permisos: misPermisos, cargando: cargandoPerfil } = useMiPerfil(authSession);
 
   // Latido de actividad: al entrar y cada 2 minutos mientras la pestaña esté a la vista.
@@ -441,7 +443,7 @@ function AppInner() {
         {view === "miscomisiones" && menus.miscomisiones && <MisComisiones ejecutivo={miEjecutivo} />}
         {view === "metas" && menus.metas && <MetasView db={db} esAdmin={esAdmin} />}
         {view === "nominacion" && menus.nominacion && <NominacionView db={db} esAdmin={esAdmin} onIrEscrituracion={() => setView("escrituracion")} />}
-        {view === "escrituracion" && menus.escrituracion && <EscrituracionView db={db} esAdmin={esAdmin} esGestor={esAdmin || esJefe} miEjecutivo={miEjecutivo} usuario={authSession?.user?.email || ""} />}
+        {view === "escrituracion" && menus.escrituracion && <EscrituracionView db={db} esAdmin={esAdmin} esGestor={esAdmin || esJefe} miEjecutivo={miEjecutivo} usuario={authSession?.user?.email || ""} abrirClave={abrirClave} onAbierto={() => setAbrirClave("")} />}
         {view === "jefa" && menus.jefa && (
           <JefaView
             db={db}
@@ -451,6 +453,7 @@ function AppInner() {
             onRevisado={markRevisado}
           />
         )}
+        {authSession && menus.escrituracion && <AgenteFlotante db={db} esAdmin={esAdmin} esGestor={esAdmin || esJefe} miEjecutivo={miEjecutivo} usuario={authSession?.user?.email || ""} onAbrir={(k) => { setAbrirClave(k); setView("escrituracion"); }} />}
         </Suspense>
       </div>
       <EditorDiseno puedeEditar={esAdmin} />
