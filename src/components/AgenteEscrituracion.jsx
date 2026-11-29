@@ -119,8 +119,13 @@ export default function AgenteEscrituracion({ esAdmin, avisar, filas, cfg, hoy, 
           <T>PROYECTO ({p.proyecto.length})</T>{lista(p.proyecto, "Sin alertas del proyecto.")}
         </div>
       </div>
-      <div className="bg-white border border-[#EEF1F8] rounded-2xl p-4 shadow-card flex flex-col h-[640px]">
-        <div className="flex items-center gap-2 text-[11px] font-extrabold tracking-wider text-[#13234A] mb-2"><Sparkles size={14} className="text-[#1E5AA8]" /> AGENTE DE ESCRITURACIÓN</div>
+      <div className="bg-white border border-[#EEF1F8] rounded-2xl p-4 shadow-card">
+        <div className="flex items-center justify-between mb-3"><div className="flex items-center gap-2 text-[11px] font-extrabold tracking-wider text-[#13234A]"><Sparkles size={14} className="text-[#1E5AA8]" /> {verIA && cfg.ia ? "CHAT CON IA" : "AGENTE · MODO SIN IA (GRATIS)"}</div>
+          {cfg.ia && <button onClick={() => setVerIA(!verIA)} className="text-xs px-3 h-8 rounded-xl border border-[#1E5AA8] text-[#1E5AA8] bg-white hover:bg-[#EAF1FF]">{verIA ? "Volver al modo sin IA" : "Usar chat con IA (consume saldo)"}</button>}</div>
+        {!(verIA && cfg.ia) && <AgenteLibre filas={filas} cfg={cfg} hoy={hoy} proyecto={proyecto} onAbrir={onAbrir} />}
+        {verIA && cfg.ia && (
+      <div className="flex flex-col h-[640px]">
+        
         <div className="flex-1 overflow-auto pr-1 flex flex-col gap-2.5">
           {!msgs.length && (
             <div className="text-sm text-stone-500">
@@ -162,6 +167,7 @@ export default function AgenteEscrituracion({ esAdmin, avisar, filas, cfg, hoy, 
           <input className="flex-1 h-11 px-3 rounded-xl border border-[#D5DDEE] text-sm" placeholder="Escribe tu consulta…" value={txt} onChange={(e) => setTxt(e.target.value)} maxLength={1500} />
           <button disabled={cargando || !txt.trim()} className="h-11 px-4 rounded-xl bg-[#0F3D66] hover:bg-[#1E5AA8] text-white disabled:opacity-40 inline-flex items-center gap-2 text-sm"><Send size={15} /> Enviar</button>
         </form>
+      </div>)}
       </div>
     </div>
   );

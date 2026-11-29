@@ -75,7 +75,7 @@ export function cfgEfectiva(saved) {
     return { ...d, sug: d.dias, dias: d.dias === null ? null : Number.isFinite(+o) && o !== undefined ? +o : d.dias };
   });
   return {
-    habiles: s.habiles ?? CFG_DEFECTO.habiles, aviso: s.aviso ?? CFG_DEFECTO.aviso, docAviso: s.docAviso ?? CFG_DEFECTO.docAviso,
+    ia: s.ia === true, habiles: s.habiles ?? CFG_DEFECTO.habiles, aviso: s.aviso ?? CFG_DEFECTO.aviso, docAviso: s.docAviso ?? CFG_DEFECTO.docAviso,
     pasos, docs,
     fechas: Array.isArray(s.fechas) ? s.fechas : CFG_DEFECTO.fechas,
     catalogo: { ...CFG_DEFECTO.catalogo, ...(s.catalogo || {}) },
@@ -88,7 +88,7 @@ export function cfgParaGuardar(cfg) {
   cfg.pasos.forEach((p) => { pasos[p.id] = { sla: p.sla, resp: p.resp, par: p.par }; });
   const docs = {};
   cfg.docs.forEach((d) => { if (d.dias !== null) docs[d.id] = d.dias; });
-  return { habiles: cfg.habiles, aviso: cfg.aviso, docAviso: cfg.docAviso, pasos, docs, fechas: cfg.fechas, catalogo: cfg.catalogo, bancos: cfg.bancos };
+  return { ia: !!cfg.ia, habiles: cfg.habiles, aviso: cfg.aviso, docAviso: cfg.docAviso, pasos, docs, fechas: cfg.fechas, catalogo: cfg.catalogo, bancos: cfg.bancos };
 }
 
 /* ------------------------------ Fechas ------------------------------ */

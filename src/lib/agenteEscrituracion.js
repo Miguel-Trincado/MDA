@@ -73,3 +73,32 @@ export function contextoAgente({ filas, cfg, hoy, proyecto, ejecutivo, usuario }
 }
 
 export { diasCorridos };
+
+// ---------- Revisión de una unidad SIN IA ----------
+const paso = (k, e, n) => k.pasos.find((p) => p.s.e === e && p.s.n === n);
+export function revisarUnidad({ c, k, cfg, hoy, proyecto }) {
+  const docsU = cfg.docs.map((doc) => estadoDoc(doc, (doc.proy ? proyecto.datos : c.datos).docs?.[doc.id], cfg, hoy));
+  const okDoc = (ids) => ids.every((i) => docsU[i].est === "ok");
+  const detDoc = (ids) => ids.map((i) => `${docsU[i].nom}: ${docsU[i].est === "pend" ? "sin cargar" : docsU[i].venc ? (docsU[i].rest < 0 ? `vencido hace ${-docsU[i].rest} d` : `vigente ${docsU[i].rest} d`) : "cargado"}`).join(" · ");
+  const hecho = (e, n) => !!paso(k, e, n)?.fin;
+  const controlPrevio = GATE_ITEMS.map(([t, ids, pasos]) => {
+    const ok = ids ? okDoc(ids) : pasos.every(([e, n]) => hecho(e, n));
+    const det = ids ? detDoc(ids) : pasos.map(([e, n]) => { const p = paso(k, e, n); return `${p?.s.nom || ""}: ${p?.fin ? "listo" : "pendiente"}`; }).join(" · ");
+    return { t, ok, det };
+  });
+  const e5 = k.pasos.filter((p) => p.s.e === 4).map((p) => ({ n: p.s.n, nom: p.s.nom, resp: quien(p.s, c, cfg).join(": "), fin: p.fin, est: p.est }));
+  const fechas = cfg.fechas.map((f) => { const e = estadoFecha(f, hoy); return { nom: f.nom, d: e.d, rest: e.rest, est: e.est, holgura: e.d ? diasCorridos(k.fin, e.d) : null }; });
+  const faltantes = [];
+  docsU.filter((d) => !d.proy).forEach((d) => { if (d.est !== "ok") faltantes.push(`${d.nom}: ${d.est === "pend" ? "sin cargar" : d.est === "bad" ? "vencido" : "por vencer"}`); });
+  if (!c.banco) faltantes.push("Banco aprobado: por definir");
+  if (!c.ejecutivo) faltantes.push("Ejecutivo: sin asignar");
+  return { controlPrevio, listoNotaria: controlPrevio.every((x) => x.ok), e5, fechas, faltantes };
+}
+const GATE_ITEMS = [
+  ["Tasación realizada y aceptada por el banco", [3], null],
+  ["Títulos de dominio y GP vigentes (proyecto)", [0, 1], null],
+  ["Contribuciones al día", [2], null],
+  ["Borrador revisado y validado", [5], null],
+  ["Observaciones documentales, legales y de cláusulas resueltas", null, [[2, 19], [3, 24]]],
+  ["Aprobación bancaria vigente", [4], null],
+];

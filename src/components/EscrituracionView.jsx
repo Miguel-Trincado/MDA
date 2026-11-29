@@ -267,6 +267,11 @@ function Config({ cfg, onGuardar }) {
   const setPaso = (id, patch) => setC((x) => ({ ...x, pasos: x.pasos.map((p) => (p.id === id ? { ...p, ...patch } : p)) }));
   return (
     <div className="flex flex-col gap-4">
+      <Card title="CHAT CON IA (opcional)">
+        <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={!!c.ia} onChange={(e) => setC({ ...c, ia: e.target.checked })} />
+          <span>Activar el chat con IA en "Agente y pendientes". <b>Consume saldo de tu cuenta de Anthropic</b> en cada pregunta. Apagado (por defecto), el agente funciona sin IA y sin costo: pendientes, buscador de conocimiento y revisión de unidades.</span></label>
+        <div className="mt-3"><Btn pri className="!h-9" onClick={() => onGuardar(c)}><Save size={14} /> Guardar configuración</Btn></div>
+      </Card>
       <Card title="REGLAS GENERALES">
         <div className="flex flex-wrap gap-4 items-end text-sm">
           <label className="text-xs text-stone-500">Días de los SLA<select className={`${ipt} mt-1 block`} value={c.habiles ? "h" : "c"} onChange={(e) => setC({ ...c, habiles: e.target.value === "h" })}><option value="h">Hábiles (lun–vie)</option><option value="c">Corridos</option></select></label>
