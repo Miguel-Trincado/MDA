@@ -96,10 +96,29 @@ export default async function handler(req, res) {
   // Proveedor: Gemini (cupo gratuito) si hay GEMINI_API_KEY, salvo que AGENTE_PROVEEDOR=anthropic.
   const prov = process.env.AGENTE_PROVEEDOR === "anthropic" && apiKey ? "anthropic" : geminiKey ? "gemini" : apiKey ? "anthropic" : "";
   if (!prov) return res.status(500).json({ error: "Falta configurar GEMINI_API_KEY (gratis) o ANTHROPIC_API_KEY en Vercel" });
-  const GM = process.env.GEMINI_MODEL || "gemini-3.8-flash";
-  const gemini = (cuerpo) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GM)}:generateContent`, {
-    method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": geminiKey }, body: JSON.stringify(cuerpo), signal: AbortSignal.timeout(55000),
+  // Cadena de modelos gratuitos: si uno responde 429/404/503, prueba el siguiente (y reintenta sin búsqueda web).
+  const MODELOS = (process.env.GEMINI_MODELOS || process.env.GEMINI_MODEL || "gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite").split(",").map((x) => x.trim()).filter(Boolean);
+  const geminiUna = (modelo, cuerpo) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:generateContent`, {
+    method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": geminiKey }, body: JSON.stringify(cuerpo), signal: AbortSignal.timeout(20000),
   });
+  async function geminiCadena(cuerpoFn, conWeb) {
+    const t0 = Date.now();
+    let ultimo = { status: 0, msg: "sin respuesta", modelo: MODELOS[0] };
+    for (const modelo of MODELOS) {
+      for (const web of conWeb ? [true, false] : [false]) {
+        if (Date.now() - t0 > 42000) return { ok: false, ...ultimo };
+        let r;
+        try { r = await geminiUna(modelo, cuerpoFn(web)); } catch (e) { ultimo = { status: 0, msg: String(e.message || e), modelo }; continue; }
+        const j = await r.json().catch(() => ({}));
+        if (r.ok) return { ok: true, j, modelo };
+        ultimo = { status: r.status, msg: String(j?.error?.message || "").slice(0, 260), modelo };
+        if (![429, 404, 503, 400].includes(r.status)) return { ok: false, ...ultimo };
+        if (r.status === 400 && /api key|API_KEY/i.test(ultimo.msg)) return { ok: false, ...ultimo };
+      }
+    }
+    return { ok: false, ...ultimo };
+  }
+  const errorGemini = (e) => ({ status: e.status === 429 ? 429 : 502, error: `Google rechazó la consulta (${e.modelo}, código ${e.status || "sin respuesta"}): ${e.msg || "sin detalle"}${e.status === 429 ? " — Es el límite del plan gratuito; espera un momento o usa el modo sin IA." : ""}` });
   try {
     const v = await verificar(req);
     if (!v.ok) return res.status(v.status).json({ error: v.error });
@@ -110,10 +129,9 @@ export default async function handler(req, res) {
       if (!a || a.tipo !== "application/pdf" || typeof a.datos !== "string" || a.datos.length > 4_000_000) return res.status(400).json({ error: "Envía un PDF de hasta ~3 MB" });
       const PROMPT_EXTRAER = "Transcribe fielmente el texto completo de este documento en español, conservando títulos, numeración, artículos y tablas (como texto). No agregues comentarios ni resúmenes. Si hay partes ilegibles, escribe [ilegible].";
       if (prov === "gemini") {
-        const rg = await gemini({ contents: [{ role: "user", parts: [{ inline_data: { mime_type: "application/pdf", data: a.datos } }, { text: PROMPT_EXTRAER }] }], generationConfig: { maxOutputTokens: 16000 } });
-        const jg = await rg.json().catch(() => ({}));
-        if (!rg.ok) return res.status(rg.status === 429 ? 429 : 502).json({ error: rg.status === 429 ? "El servicio gratuito alcanzó su límite por ahora. Reintenta en un minuto." : jg?.error?.message || `Error del modelo (${rg.status})` });
-        const cg = jg.candidates?.[0];
+        const g = await geminiCadena(() => ({ contents: [{ role: "user", parts: [{ inline_data: { mime_type: "application/pdf", data: a.datos } }, { text: PROMPT_EXTRAER }] }], generationConfig: { maxOutputTokens: 16000 } }), false);
+        if (!g.ok) { const e = errorGemini(g); return res.status(e.status).json({ error: e.error }); }
+        const cg = g.j.candidates?.[0];
         return res.status(200).json({ texto: (cg?.content?.parts || []).map((p) => p.text || "").join("").trim(), truncado: cg?.finishReason === "MAX_TOKENS" });
       }
       const rx = await fetch("https://api.anthropic.com/v1/messages", {
@@ -160,15 +178,13 @@ export default async function handler(req, res) {
     if (prov === "gemini") {
       const sistema = [`${REGLAS}\n\n=== PROCEDIMIENTO ===\n${PROCESO}`, `Rol del usuario que conversa contigo: ${v.rol}.\n\n=== DATOS ACTUALES ===\n${contexto}`, v.conocimiento ? `=== CONOCIMIENTO ADICIONAL DEL ADMINISTRADOR (reglas internas y aclaraciones de la empresa; úsalo y, si contradice el procedimiento base, prevalece este) ===\n${v.conocimiento}` : ""].filter(Boolean).join("\n\n");
       const cuerpo = (conWeb) => ({ systemInstruction: { parts: [{ text: sistema }] }, contents: mensajes.map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] })), ...(conWeb ? { tools: [{ google_search: {} }] } : {}), generationConfig: { maxOutputTokens: complejo ? 3000 : 1500 } });
-      let rg = await gemini(cuerpo(true));
-      let jg = await rg.json().catch(() => ({}));
-      if (!rg.ok && rg.status !== 429 && /tool|search|ground/i.test(jg?.error?.message || "")) { rg = await gemini(cuerpo(false)); jg = await rg.json().catch(() => ({})); }
-      if (rg.status === 429) return res.status(429).json({ error: "El servicio gratuito alcanzó su límite por ahora. Espera un minuto o usa el modo sin IA." });
-      if (!rg.ok) return res.status(502).json({ error: jg?.error?.message || `Error del modelo (${rg.status})` });
+      const g = await geminiCadena(cuerpo, true);
+      if (!g.ok) { const e = errorGemini(g); return res.status(e.status).json({ error: e.error }); }
+      const jg = g.j;
       const cg = jg.candidates?.[0];
       texto = (cg?.content?.parts || []).map((p) => p.text || "").join("").trim();
       for (const c of cg?.groundingMetadata?.groundingChunks || []) if (c.web?.uri && !fuentes.some((f) => f.url === c.web.uri)) fuentes.push({ titulo: String(c.web.title || c.web.uri).slice(0, 100), url: c.web.uri });
-      uso = { modelo: GM, entrada: jg.usageMetadata?.promptTokenCount ?? null, salida: jg.usageMetadata?.candidatesTokenCount ?? null, cacheLeida: 0 };
+      uso = { modelo: g.modelo, entrada: jg.usageMetadata?.promptTokenCount ?? null, salida: jg.usageMetadata?.candidatesTokenCount ?? null, cacheLeida: 0 };
     } else {
     // Bloques estables primero (se cachean y cuestan ~90% menos al repetirse); lo variable al final.
     const system = [
