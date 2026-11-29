@@ -279,7 +279,7 @@ function Config({ cfg, onGuardar }) {
     <div className="flex flex-col gap-4">
       <Card title="CHAT CON IA (opcional)">
         <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={!!c.ia} onChange={(e) => setC({ ...c, ia: e.target.checked })} />
-          <span>Activar el chat con IA en "Agente y pendientes". <b>Consume saldo de tu cuenta de Anthropic</b> en cada pregunta. Apagado (por defecto), el agente funciona sin IA y sin costo: pendientes, buscador de conocimiento y revisión de unidades.</span></label>
+          <span>Chat libre con IA (conversación como en Claude). Usa el servicio gratuito de Gemini si está configurada <code>GEMINI_API_KEY</code> en Vercel; si no, Anthropic (con costo). En ambos casos los nombres de clientes y los RUT se reemplazan por alias antes de enviarse. Si lo apagas, el agente funciona sin IA: pendientes, buscador de conocimiento y revisión de unidades.</span></label>
         <div className="mt-3"><Btn pri className="!h-9" onClick={() => onGuardar(c)}><Save size={14} /> Guardar configuración</Btn></div>
       </Card>
       <Card title="REGLAS GENERALES">

@@ -2,7 +2,7 @@ import { useMemo, useRef, useState, useEffect } from "react";
 import { Send, Sparkles, ThumbsUp, ThumbsDown, Paperclip, X } from "lucide-react";
 import { guardarConocimientoAgente, crearPropuestaAgente, fetchConocimientoAgente, crearBitacoraAgente, descargarDocumentoRemote } from "../lib/db";
 import { supabase } from "../supabaseClient";
-import { pendientes, contextoAgente } from "../lib/agenteEscrituracion";
+import { pendientes, contextoAgente, crearAnonimizador } from "../lib/agenteEscrituracion";
 import AgenteLibre from "./AgenteLibre";
 
 const COL = { bad: "bg-rose-50 text-rose-600", warn: "bg-amber-50 text-amber-700", pend: "bg-stone-100 text-stone-500", ok: "bg-emerald-50 text-emerald-700" };
@@ -31,7 +31,9 @@ export default function AgenteEscrituracion({ esAdmin, avisar, filas, cfg, hoy, 
   const [txt, setTxt] = useState("");
   const [cargando, setCargando] = useState(false);
   const [adjuntos, setAdjuntos] = useState([]);
-  const [verIA, setVerIA] = useState(false);
+  const anonimo = useMemo(() => crearAnonimizador(filas), [filas]);
+  const [verIA, setVerIA] = useState(!!cfg.ia);
+  useEffect(() => { setVerIA(!!cfg.ia); }, [cfg.ia]);
   const unidadesDoc = useMemo(() => filas.filter(({ c }) => [...Object.values(c.datos.docs || {})].some((x) => x?.path)), [filas]);
   async function adjuntarGuardados(clave) {
     if (!clave) return;
@@ -69,6 +71,17 @@ export default function AgenteEscrituracion({ esAdmin, avisar, filas, cfg, hoy, 
   async function enviar(pregunta) {
     const q = (pregunta ?? txt).trim();
     if (!q || cargando) return;
+    // Cortesías y saludos: se responden aquí, sin llamar a la IA (gratis).
+    const t = q.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zñ0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+    const corto = !adjuntos.length && t.length <= 40;
+    const local = !corto ? null
+      : /^(hola|holi|buenas|buen dia|buenos dias|buenas tardes|buenas noches|hey|que tal)( .*)?$/.test(t) && !/(pendient|unidad|banco|cbr|notar|firma|plazo|vencid)/.test(t) ? "¡Hola! Soy el agente de Escrituración. Puedo decirte qué tienes pendiente, revisar una unidad, explicarte cualquier paso del procedimiento o analizar un documento que adjuntes. ¿Qué necesitas?"
+      : /^(gracias|muchas gracias|mil gracias|ok gracias|vale gracias|perfecto gracias|genial gracias)( .*)?$/.test(t) ? "¡De nada! Si necesitas algo más, aquí estoy."
+      : /^(ok|okey|vale|listo|perfecto|entendido|dale|genial|bien|buenisimo|excelente)$/.test(t) ? "Perfecto 👍"
+      : /^(chao|adios|hasta luego|nos vemos|bye)( .*)?$/.test(t) ? "¡Hasta luego!"
+      : /^(como estas|como te va|como andas|que tal estas)( .*)?$/.test(t) ? "Muy bien, listo para ayudarte con tus escrituraciones. ¿Qué revisamos?"
+      : null;
+    if (local) { setMsgs([...msgs, { role: "user", content: q }, { role: "assistant", content: local, local: true }]); setTxt(""); return; }
     const adj = adjuntos;
     const hist = [...msgs, { role: "user", content: q, adj: adj.map((a) => a.nombre) }];
     setMsgs(hist); setTxt(""); setAdjuntos([]); setCargando(true);
@@ -77,11 +90,11 @@ export default function AgenteEscrituracion({ esAdmin, avisar, filas, cfg, hoy, 
       const r = await fetch("/api/agente-escrituracion", {
         method: "POST",
         headers: { "content-type": "application/json", Authorization: `Bearer ${s?.session?.access_token || ""}` },
-        body: JSON.stringify({ adjuntos: adj, mensajes: hist.map((m) => ({ role: m.role, content: m.content })), contexto: contextoAgente({ filas, cfg, hoy, proyecto, ejecutivo: alcance, usuario }) }),
+        body: JSON.stringify({ adjuntos: adj, mensajes: hist.map((m) => ({ role: m.role, content: anonimo.anon(m.content) })), contexto: anonimo.anon(contextoAgente({ filas, cfg, hoy, proyecto, ejecutivo: alcance, usuario })) }),
       });
       const j = await r.json().catch(() => ({}));
-      if (r.ok) crearBitacoraAgente({ tipo: "consulta", pregunta: q, respuesta: j.respuesta, detalle: [adj.length ? `Adjuntos: ${adj.map((a) => a.nombre).join(", ")}` : "", j.fuentes?.length ? `Fuentes web: ${j.fuentes.map((f) => f.url).join(" ")}` : "", j.aprender ? `Propone aprender: ${j.aprender.titulo}` : ""].filter(Boolean).join(" | ") || null }).catch(() => {});
-      setMsgs([...hist, { role: "assistant", content: r.ok ? j.respuesta : `⚠️ ${j.error || "No se pudo consultar al agente."}`, error: !r.ok, aprender: r.ok ? j.aprender : null, fuentes: r.ok ? j.fuentes : null, pregunta: q }]);
+      if (r.ok) crearBitacoraAgente({ tipo: "consulta", pregunta: q, respuesta: j.respuesta, detalle: [j.uso ? `Modelo ${j.uso.modelo}: ${j.uso.entrada ?? "?"} tokens entrada (${j.uso.cacheLeida} de caché), ${j.uso.salida ?? "?"} salida` : "", adj.length ? `Adjuntos: ${adj.map((a) => a.nombre).join(", ")}` : "", j.fuentes?.length ? `Fuentes web: ${j.fuentes.map((f) => f.url).join(" ")}` : "", j.aprender ? `Propone aprender: ${j.aprender.titulo}` : ""].filter(Boolean).join(" | ") || null }).catch(() => {});
+      setMsgs([...hist, { role: "assistant", content: r.ok ? anonimo.real(j.respuesta) : `⚠️ ${j.error || "No se pudo consultar al agente."}`, error: !r.ok, aprender: r.ok ? j.aprender : null, fuentes: r.ok ? j.fuentes : null, pregunta: q }]);
     } catch (e) {
       setMsgs([...hist, { role: "assistant", content: `⚠️ ${e.message}`, error: true }]);
     }
@@ -123,7 +136,7 @@ export default function AgenteEscrituracion({ esAdmin, avisar, filas, cfg, hoy, 
       </div>}
       <div className={soloPanel ? "p-3" : "bg-white border border-[#EEF1F8] rounded-2xl p-4 shadow-card"}>
         <div className="flex items-center justify-between mb-3"><div className="flex items-center gap-2 text-[11px] font-extrabold tracking-wider text-[#13234A]"><Sparkles size={14} className="text-[#1E5AA8]" /> {verIA && cfg.ia ? "CHAT CON IA" : "AGENTE · MODO SIN IA (GRATIS)"}</div>
-          {cfg.ia && <button onClick={() => setVerIA(!verIA)} className="text-xs px-3 h-8 rounded-xl border border-[#1E5AA8] text-[#1E5AA8] bg-white hover:bg-[#EAF1FF]">{verIA ? "Volver al modo sin IA" : "Usar chat con IA (consume saldo)"}</button>}</div>
+          {cfg.ia && <button onClick={() => setVerIA(!verIA)} className="text-xs px-3 h-8 rounded-xl border border-[#1E5AA8] text-[#1E5AA8] bg-white hover:bg-[#EAF1FF]">{verIA ? "Buscar sin IA (gratis)" : "Conversar con la IA"}</button>}</div>
         {!(verIA && cfg.ia) && <AgenteLibre filas={filas} cfg={cfg} hoy={hoy} proyecto={proyecto} onAbrir={onAbrir} />}
         {verIA && cfg.ia && (
       <div className={`flex flex-col ${soloPanel ? "h-[430px]" : "h-[640px]"}`}>
@@ -147,7 +160,7 @@ export default function AgenteEscrituracion({ esAdmin, avisar, filas, cfg, hoy, 
                 </div>)}
               {m.fuentes?.length > 0 && <div className="mt-1 text-[11px] text-stone-500">Fuentes web: {m.fuentes.map((f, k) => <a key={k} href={f.url} target="_blank" rel="noreferrer" className="underline mr-2">{f.titulo}</a>)}</div>}
               {m.aprendido && <div className="mt-1 text-[11.5px] text-emerald-700">{m.aprendido}</div>}
-              {m.role === "assistant" && !m.error && (
+              {m.role === "assistant" && !m.error && !m.local && (
                 <div className="mt-1 flex items-center gap-1.5 text-stone-400">
                   {m.enviado ? <span className="text-[11px]">{m.valor === 1 ? "👍 Gracias" : "👎 Gracias por avisar"}</span> : (<>
                     <button title="Útil" onClick={() => valorar(i, 1)} className="p-1 hover:text-emerald-600"><ThumbsUp size={14} /></button>

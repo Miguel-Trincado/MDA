@@ -92,7 +92,14 @@ export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
   if (req.method !== "POST") return res.status(405).json({ error: "Usa POST" });
   const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) return res.status(500).json({ error: "Falta configurar ANTHROPIC_API_KEY en Vercel" });
+  const geminiKey = process.env.GEMINI_API_KEY;
+  // Proveedor: Gemini (cupo gratuito) si hay GEMINI_API_KEY, salvo que AGENTE_PROVEEDOR=anthropic.
+  const prov = process.env.AGENTE_PROVEEDOR === "anthropic" && apiKey ? "anthropic" : geminiKey ? "gemini" : apiKey ? "anthropic" : "";
+  if (!prov) return res.status(500).json({ error: "Falta configurar GEMINI_API_KEY (gratis) o ANTHROPIC_API_KEY en Vercel" });
+  const GM = process.env.GEMINI_MODEL || "gemini-3.8-flash";
+  const gemini = (cuerpo) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GM)}:generateContent`, {
+    method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": geminiKey }, body: JSON.stringify(cuerpo), signal: AbortSignal.timeout(55000),
+  });
   try {
     const v = await verificar(req);
     if (!v.ok) return res.status(v.status).json({ error: v.error });
@@ -101,6 +108,14 @@ export default async function handler(req, res) {
       if (v.rol !== "admin") return res.status(403).json({ error: "Solo el administrador puede cargar documentos al conocimiento" });
       const a = (Array.isArray(body.adjuntos) ? body.adjuntos : [])[0];
       if (!a || a.tipo !== "application/pdf" || typeof a.datos !== "string" || a.datos.length > 4_000_000) return res.status(400).json({ error: "Envía un PDF de hasta ~3 MB" });
+      const PROMPT_EXTRAER = "Transcribe fielmente el texto completo de este documento en español, conservando títulos, numeración, artículos y tablas (como texto). No agregues comentarios ni resúmenes. Si hay partes ilegibles, escribe [ilegible].";
+      if (prov === "gemini") {
+        const rg = await gemini({ contents: [{ role: "user", parts: [{ inline_data: { mime_type: "application/pdf", data: a.datos } }, { text: PROMPT_EXTRAER }] }], generationConfig: { maxOutputTokens: 16000 } });
+        const jg = await rg.json().catch(() => ({}));
+        if (!rg.ok) return res.status(rg.status === 429 ? 429 : 502).json({ error: rg.status === 429 ? "El servicio gratuito alcanzó su límite por ahora. Reintenta en un minuto." : jg?.error?.message || `Error del modelo (${rg.status})` });
+        const cg = jg.candidates?.[0];
+        return res.status(200).json({ texto: (cg?.content?.parts || []).map((p) => p.text || "").join("").trim(), truncado: cg?.finishReason === "MAX_TOKENS" });
+      }
       const rx = await fetch("https://api.anthropic.com/v1/messages", {
         method: "POST", headers: { "content-type": "application/json", "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
         body: JSON.stringify({ model: process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5", max_tokens: 16000, messages: [{ role: "user", content: [{ type: "document", source: { type: "base64", media_type: "application/pdf", data: a.datos } }, { type: "text", text: "Transcribe fielmente el texto completo de este documento en español, conservando títulos, numeración, artículos y tablas (como texto). No agregues comentarios ni resúmenes. Si hay partes ilegibles, escribe [ilegible]." }] }] }),
@@ -120,30 +135,71 @@ export default async function handler(req, res) {
     v.conocimiento = await conocimientoPara(v, consulta);
     const adj = (Array.isArray(body.adjuntos) ? body.adjuntos : []).slice(0, 3).filter((a) => typeof a?.datos === "string" && /^(application\/pdf|image\/(png|jpeg|webp))$/.test(a.tipo));
     if (adj.reduce((t, a) => t + a.datos.length, 0) > 4_000_000) return res.status(413).json({ error: "Los adjuntos pesan demasiado (máx. ~3 MB en total)" });
+    if (prov === "gemini" && adj.length) return res.status(400).json({ error: "Con el servicio gratuito no se pueden adjuntar documentos (contienen datos personales y Google puede usarlos). Pega solo el texto que necesites, sin nombres ni RUT." });
     if (adj.length) {
       const u = mensajes[mensajes.length - 1];
       u.content = [...adj.map((a) => (a.tipo === "application/pdf" ? { type: "document", source: { type: "base64", media_type: a.tipo, data: a.datos }, title: String(a.nombre || "documento").slice(0, 100) } : { type: "image", source: { type: "base64", media_type: a.tipo, data: a.datos } })), { type: "text", text: u.content }];
     }
-    const llamar = (conWeb) => fetch("https://api.anthropic.com/v1/messages", {
+    // Límite diario por usuario (requiere SUPABASE_SERVICE_ROLE_KEY en Vercel; si no está, no se aplica).
+    const limite = Number(process.env.AGENTE_LIMITE_DIARIO || 60);
+    const sr = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (sr && limite > 0) {
+      try {
+        const hoyCL = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Santiago", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+        const c = await fetch(`${v.base}/rest/v1/agente_bitacora?select=id&autor=eq.${encodeURIComponent(v.id)}&tipo=eq.consulta&created_at=gte.${hoyCL}T00:00:00-03:00`, { headers: { apikey: sr, Authorization: `Bearer ${sr}`, Prefer: "count=exact", Range: "0-0" }, signal: AbortSignal.timeout(6000) });
+        const total = Number((c.headers.get("content-range") || "").split("/")[1]);
+        if (Number.isFinite(total) && total >= limite) return res.status(429).json({ error: `Llegaste al límite de ${limite} consultas con IA por hoy. Usa el modo sin IA o vuelve mañana.` });
+      } catch { /* sin límite si falla el conteo */ }
+    }
+    // Modelo: el económico para consultas simples; el potente para documentos, comparaciones, enseñanza e informes.
+    const ultima = mensajes[mensajes.length - 1].content;
+    const complejo = adj.length > 0 || ultima.length > 260 || /ense[nñ]|recuerda|aprende|corrig|compar|informe|borrador|t[ií]tulo|an[aá]lis|jur[ií]dic|revisa|contradic|web|busca/i.test(ultima);
+    const modeloPotente = process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5";
+    const modeloRapido = process.env.ANTHROPIC_MODEL_RAPIDO || "claude-haiku-5-5";
+    let texto = "", fuentes = [], uso = {};
+    if (prov === "gemini") {
+      const sistema = [`${REGLAS}\n\n=== PROCEDIMIENTO ===\n${PROCESO}`, `Rol del usuario que conversa contigo: ${v.rol}.\n\n=== DATOS ACTUALES ===\n${contexto}`, v.conocimiento ? `=== CONOCIMIENTO ADICIONAL DEL ADMINISTRADOR (reglas internas y aclaraciones de la empresa; úsalo y, si contradice el procedimiento base, prevalece este) ===\n${v.conocimiento}` : ""].filter(Boolean).join("\n\n");
+      const cuerpo = (conWeb) => ({ systemInstruction: { parts: [{ text: sistema }] }, contents: mensajes.map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] })), ...(conWeb ? { tools: [{ google_search: {} }] } : {}), generationConfig: { maxOutputTokens: complejo ? 3000 : 1500 } });
+      let rg = await gemini(cuerpo(true));
+      let jg = await rg.json().catch(() => ({}));
+      if (!rg.ok && rg.status !== 429 && /tool|search|ground/i.test(jg?.error?.message || "")) { rg = await gemini(cuerpo(false)); jg = await rg.json().catch(() => ({})); }
+      if (rg.status === 429) return res.status(429).json({ error: "El servicio gratuito alcanzó su límite por ahora. Espera un minuto o usa el modo sin IA." });
+      if (!rg.ok) return res.status(502).json({ error: jg?.error?.message || `Error del modelo (${rg.status})` });
+      const cg = jg.candidates?.[0];
+      texto = (cg?.content?.parts || []).map((p) => p.text || "").join("").trim();
+      for (const c of cg?.groundingMetadata?.groundingChunks || []) if (c.web?.uri && !fuentes.some((f) => f.url === c.web.uri)) fuentes.push({ titulo: String(c.web.title || c.web.uri).slice(0, 100), url: c.web.uri });
+      uso = { modelo: GM, entrada: jg.usageMetadata?.promptTokenCount ?? null, salida: jg.usageMetadata?.candidatesTokenCount ?? null, cacheLeida: 0 };
+    } else {
+    // Bloques estables primero (se cachean y cuestan ~90% menos al repetirse); lo variable al final.
+    const system = [
+      { type: "text", text: `${REGLAS}\n\n=== PROCEDIMIENTO ===\n${PROCESO}`, cache_control: { type: "ephemeral" } },
+      { type: "text", text: `Rol del usuario que conversa contigo: ${v.rol}.\n\n=== DATOS ACTUALES ===\n${contexto}`, cache_control: { type: "ephemeral" } },
+      ...(v.conocimiento ? [{ type: "text", text: `=== CONOCIMIENTO ADICIONAL DEL ADMINISTRADOR (reglas internas y aclaraciones de la empresa; úsalo y, si contradice el procedimiento base, prevalece este) ===\n${v.conocimiento}` }] : []),
+    ];
+    const llamar = (modelo, conWeb) => fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: { "content-type": "application/json", "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
       body: JSON.stringify({
-        model: process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5",
-        max_tokens: 3000,
+        model: modelo,
+        max_tokens: complejo ? 3000 : 1500,
         ...(conWeb ? { tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 3, user_location: { type: "approximate", country: "CL" } }] } : {}),
-        system: `${REGLAS}\nRol del usuario que conversa contigo: ${v.rol}.\n\n=== PROCEDIMIENTO ===\n${PROCESO}${v.conocimiento ? `\n\n=== CONOCIMIENTO ADICIONAL DEL ADMINISTRADOR (reglas internas y aclaraciones de la empresa; úsalo y, si contradice el procedimiento base, prevalece este) ===\n${v.conocimiento}` : ""}\n\n=== DATOS ACTUALES ===\n${contexto}`,
+        system,
         messages: mensajes,
       }),
       signal: AbortSignal.timeout(55000),
     });
-    let r = await llamar(true);
+    let modelo = complejo ? modeloPotente : modeloRapido;
+    let r = await llamar(modelo, true);
     let j = await r.json().catch(() => ({}));
     // Si la búsqueda web no está disponible (modelo/cuenta), responde igual sin ella.
-    if (!r.ok && /web_search|tool/i.test(j?.error?.message || "")) { r = await llamar(false); j = await r.json().catch(() => ({})); }
+    if (!r.ok && /web_search|tool/i.test(j?.error?.message || "")) { r = await llamar(modelo, false); j = await r.json().catch(() => ({})); }
+    // Si el modelo económico falla, reintenta con el potente.
+    if (!r.ok && modelo !== modeloPotente) { modelo = modeloPotente; r = await llamar(modelo, true); j = await r.json().catch(() => ({})); if (!r.ok && /web_search|tool/i.test(j?.error?.message || "")) { r = await llamar(modelo, false); j = await r.json().catch(() => ({})); } }
     if (!r.ok) return res.status(502).json({ error: j?.error?.message || `Error del modelo (${r.status})` });
-    const texto = (j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("").trim();
-    const fuentes = [];
+    texto = (j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("").trim();
     for (const b of j.content || []) if (b.type === "web_search_tool_result" && Array.isArray(b.content)) for (const x of b.content) if (x?.url && !fuentes.some((f) => f.url === x.url)) fuentes.push({ titulo: String(x.title || x.url).slice(0, 100), url: x.url });
+    uso = { modelo, entrada: j.usage?.input_tokens ?? null, salida: j.usage?.output_tokens ?? null, cacheLeida: j.usage?.cache_read_input_tokens ?? 0 };
+    }
     let respuesta = texto, aprender = null;
     const m = texto.match(/\[\[APRENDER\]\]([\s\S]*?)\[\[\/APRENDER\]\]/);
     if (m) {
@@ -153,7 +209,7 @@ export default async function handler(req, res) {
         if (o && typeof o.titulo === "string" && typeof o.contenido === "string" && o.titulo.trim() && o.contenido.trim()) aprender = { titulo: o.titulo.trim().slice(0, 120), contenido: o.contenido.trim().slice(0, 4000), reemplaza: typeof o.reemplaza === "string" ? o.reemplaza.trim().slice(0, 120) : "" };
       } catch { /* bloque inválido: se ignora */ }
     }
-    return res.status(200).json({ respuesta: respuesta || "No pude generar una respuesta.", aprender, fuentes: fuentes.slice(0, 5) });
+    return res.status(200).json({ respuesta: respuesta || "No pude generar una respuesta.", aprender, fuentes: fuentes.slice(0, 5), uso, proveedor: prov });
   } catch (e) {
     return res.status(500).json({ error: String(e.message || e) });
   }

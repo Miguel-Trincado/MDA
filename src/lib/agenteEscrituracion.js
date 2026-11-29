@@ -102,3 +102,30 @@ const GATE_ITEMS = [
   ["Observaciones documentales, legales y de cláusulas resueltas", null, [[2, 19], [3, 24]]],
   ["Aprobación bancaria vigente", [4], null],
 ];
+
+// ---------- Anonimización para el servicio de IA ----------
+// Los nombres de clientes y los RUT nunca salen del navegador: se reemplazan por alias
+// (Cliente_A1) al enviar y se vuelven a poner al mostrar la respuesta.
+const esc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+export function crearAnonimizador(filas) {
+  const usados = new Set();
+  const pares = [];
+  for (const { c } of filas) {
+    const nombre = String(c.cliente || "").trim();
+    if (nombre.length < 4) continue;
+    let alias = `Cliente_${String(c.unidad || c.clave).replace(/[^A-Za-z0-9]/g, "")}`;
+    while (usados.has(alias)) alias += "x";
+    usados.add(alias);
+    pares.push([nombre, alias]);
+  }
+  pares.sort((a, b) => b[0].length - a[0].length);
+  const reNombres = pares.length ? new RegExp(pares.map(([n]) => esc(n)).join("|"), "gi") : null;
+  const porNombre = new Map(pares.map(([n, a]) => [n.toLowerCase(), a]));
+  const porAlias = new Map(pares.map(([n, a]) => [a, n]));
+  const reAlias = pares.length ? new RegExp(pares.map(([, a]) => esc(a)).join("|"), "g") : null;
+  const RUT = /\b\d{1,2}\.?\d{3}\.?\d{3}-?[\dkK]\b/g;
+  return {
+    anon: (t) => { let s = String(t || "").replace(RUT, "[RUT]"); if (reNombres) s = s.replace(reNombres, (m) => porNombre.get(m.toLowerCase()) || m); return s; },
+    real: (t) => (reAlias ? String(t || "").replace(reAlias, (m) => porAlias.get(m) || m) : String(t || "")),
+  };
+}

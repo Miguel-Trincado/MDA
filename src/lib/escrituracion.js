@@ -75,7 +75,7 @@ export function cfgEfectiva(saved) {
     return { ...d, sug: d.dias, dias: d.dias === null ? null : Number.isFinite(+o) && o !== undefined ? +o : d.dias };
   });
   return {
-    ia: s.ia === true, habiles: s.habiles ?? CFG_DEFECTO.habiles, aviso: s.aviso ?? CFG_DEFECTO.aviso, docAviso: s.docAviso ?? CFG_DEFECTO.docAviso,
+    ia: s.ia !== false, habiles: s.habiles ?? CFG_DEFECTO.habiles, aviso: s.aviso ?? CFG_DEFECTO.aviso, docAviso: s.docAviso ?? CFG_DEFECTO.docAviso,
     pasos, docs,
     fechas: Array.isArray(s.fechas) ? s.fechas : CFG_DEFECTO.fechas,
     catalogo: { ...CFG_DEFECTO.catalogo, ...(s.catalogo || {}) },
