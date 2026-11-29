@@ -1,7 +1,8 @@
 // Contexto de TODO el CRM para el agente (leads, clientes, ejecutivos, Aval, precios, metas...).
 // Cada sección solo se incluye si el usuario tiene habilitado el módulo correspondiente, y los datos
 // ya vienen filtrados por su ejecutivo (dbParaVista). No se envían teléfonos, correos ni RUT.
-import { normalizarBusqueda as nb, parseFechaAMes } from "./helpers";
+import { normalizarBusqueda as nb, parseFechaAMes, esProyectoExcluidoDashboard, normalizarCodigo, limpiarTipologiaLista, stripAccents } from "./helpers";
+import { MESES_ES_LARGO } from "./constants";
 import { RUT_RE } from "./nominacion";
 
 const rutPlano = (t) => String(t || "").replace(/[^0-9kK]/g, "").toLowerCase();
@@ -20,6 +21,67 @@ export function clientesDeCrm(db) {
 }
 
 const fichaGestion = (g) => `- ${g.cliente} · ejecutivo ${g.ejecutivo || "—"} · proyecto ${g.proyecto || "—"} · estado ${g.estado} · etapa ${g.etapaComercial || "—"} · interés ${g.nivelInteres || "—"} · evaluación bancaria ${g.estadoEvaluacionBancaria || "—"} · cotizaciones ${g.nCotizaciones ?? "—"} (última ${g.fechaUltimaCotizacion || "—"}) · próxima acción “${g.proximaAccion || "—"}” ${g.fechaProximaAccion ? `para ${g.fechaProximaAccion}` : ""} · acción realizada “${g.accionRealizada || "—"}” · respuesta “${g.respuesta || "—"}” · objeción “${g.objecionActual || "—"}” · motivo de pérdida “${g.motivoPerdida || "—"}” · obs: ${String(g.observaciones || "—").slice(0, 300)}`;
+
+
+// ---- Resumen del Dashboard (mismas reglas que el reporte ejecutivo) ----
+const claseEstado = (e) => { const s = stripAccents(e || "").toLowerCase(); return s.includes("promes") ? "prom" : s.includes("escritur") ? "escr" : s.includes("desist") ? "desi" : "otro"; };
+const etiquetaMes = (k) => { const [y, m] = k.split("-").map(Number); return `${k} (${MESES_ES_LARGO?.[m - 1] || m} ${y})`; };
+function resumenDashboard(db, hoy, pregunta) {
+  const fuente = Array.isArray(db?.avalCompleto) && db.avalCompleto.length ? db.avalCompleto : Object.values(db?.cotizaciones || {});
+  const base = fuente.filter((r) => !esProyectoExcluidoDashboard(r.proyecto)).map((r) => ({ ...r, proyecto: String(r.proyecto || "(sin proyecto)").replace(/\s+/g, " ").trim() }));
+  if (!base.length) return "";
+  const tipos = db?.tiposUnidad || {};
+  const tipo = (r) => { const i = tipos[normalizarCodigo(r.lote)]; return i && i.tipologia !== undefined ? limpiarTipologiaLista(i.tipologia) : r.tipologia || "(sin tipología)"; };
+  const mesDeCampo = (v) => mesDe(v);
+  const eventos = (r) => { // [clave de evento, mes]
+    const ev = [["cot", mesDeCampo(r.fecha || r.fechaOpp)]];
+    const c = claseEstado(r.estado);
+    if (c === "prom") ev.push(["prom", mesDeCampo(r.fechaPromesa)]);
+    if (c === "escr") ev.push(["escr", mesDeCampo(r.fechaEscritura)]);
+    if (c === "desi") ev.push(["desi", mesDeCampo(r.fechaDesistimiento)]);
+    return ev;
+  };
+  const P = {}; // proyecto -> mes -> {cot,prom,escr,desi, ruts:Set}
+  const T = {}; // proyecto -> mes -> tipología -> cotizaciones
+  const E = {}; // mes -> ejecutivo -> cotizaciones
+  const total = {};
+  base.forEach((r) => {
+    eventos(r).forEach(([k, mes]) => {
+      if (!mes) return;
+      const pm = ((P[r.proyecto] ||= {})[mes] ||= { cot: 0, prom: 0, escr: 0, desi: 0, ruts: new Set() });
+      pm[k]++; if (k === "cot" && r.rut) pm.ruts.add(r.rut);
+      const tm = (total[mes] ||= { cot: 0, prom: 0, escr: 0, desi: 0, ruts: new Set() });
+      tm[k]++; if (k === "cot" && r.rut) tm.ruts.add(r.rut);
+      if (k === "cot") { const t = tipo(r); ((T[r.proyecto] ||= {})[mes] ||= {})[t] = (((T[r.proyecto] ||= {})[mes] ||= {})[t] || 0) + 1; const e = r.ejecutivo || "(sin ejecutivo)"; (E[mes] ||= {})[e] = (E[mes][e] || 0) + 1; }
+    });
+  });
+  const ultimos = (obj, n = 14) => Object.keys(obj).sort().slice(-n);
+  const fila = (mes, o) => `${etiquetaMes(mes)}: cotizaciones ${o.cot} (clientes distintos ${o.ruts.size}) · promesas ${o.prom} · escrituras ${o.escr} · desistimientos ${o.desi}`;
+  const L = [];
+  L.push("DASHBOARD (mismas cifras del módulo Dashboard del CRM). Reglas: COTIZACIONES = oportunidades (filas) del Aval, ubicadas en el mes de su fecha de cotización; PROMESAS, ESCRITURAS y DESISTIMIENTOS se ubican en el mes de su propia fecha. Se excluyen los proyectos que el Dashboard excluye. Para “cuántas cotizaciones cayeron en [mes] en [proyecto]” usa la línea del mes de ese proyecto; si no piden proyecto, da el total de todos y el desglose por proyecto.");
+  L.push(`Hoy es ${iso(hoy)}; mes actual ${etiquetaMes(`${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, "0")}`)}.`);
+  const anualT = {};
+  Object.entries(total).forEach(([m, o]) => { const y = m.slice(0, 4); const a = (anualT[y] ||= { cot: 0, prom: 0, escr: 0, desi: 0 }); a.cot += o.cot; a.prom += o.prom; a.escr += o.escr; a.desi += o.desi; });
+  L.push("TODOS LOS PROYECTOS por año: " + Object.entries(anualT).sort().map(([y, a]) => `${y}: cotizaciones ${a.cot}, promesas ${a.prom}, escrituras ${a.escr}, desistimientos ${a.desi}`).join(" | "));
+  L.push("TODOS LOS PROYECTOS (por mes):\n" + ultimos(total).reverse().map((m) => "- " + fila(m, total[m])).join("\n"));
+  const todos = (k) => base.filter((r) => eventos(r).some(([e]) => e === k)).length;
+  L.push(`Acumulado histórico (todos los proyectos): cotizaciones ${base.length}; promesas ${base.filter((r) => claseEstado(r.estado) === "prom").length}; escrituradas ${base.filter((r) => claseEstado(r.estado) === "escr").length}; desistidas ${base.filter((r) => claseEstado(r.estado) === "desi").length}.`);
+  void todos;
+  Object.entries(P).sort((a, b) => Object.values(b[1]).reduce((s, x) => s + x.cot, 0) - Object.values(a[1]).reduce((s, x) => s + x.cot, 0)).forEach(([proy, meses]) => {
+    const tot = Object.values(meses).reduce((s, x) => s + x.cot, 0);
+    L.push(`\nPROYECTO ${proy} — cotizaciones históricas ${tot}:\n` + ultimos(meses).reverse().map((m) => "- " + fila(m, meses[m])).join("\n"));
+    const anual = {};
+    Object.entries(meses).forEach(([m, o]) => { const y = m.slice(0, 4); const a = (anual[y] ||= { cot: 0, prom: 0, escr: 0, desi: 0 }); a.cot += o.cot; a.prom += o.prom; a.escr += o.escr; a.desi += o.desi; });
+    L.push("  Por año: " + Object.entries(anual).sort().map(([y, a]) => `${y}: cotizaciones ${a.cot}, promesas ${a.prom}, escrituras ${a.escr}, desistimientos ${a.desi}`).join(" | "));
+    const t = T[proy] || {};
+    const ult = ultimos(t, 2).reverse();
+    if (ult.length) L.push("  Cotizaciones por tipología: " + ult.map((m) => `${m}: ${Object.entries(t[m]).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(", ")}`).join(" | "));
+  });
+  const em = ultimos(E, 2).reverse();
+  if (em.length) L.push("\nCOTIZACIONES POR EJECUTIVO: " + em.map((m) => `${m}: ${Object.entries(E[m]).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(", ")}`).join(" | "));
+  void pregunta;
+  return L.join("\n");
+}
 
 export function contextoSistema({ db, menus = {}, hoy, pregunta = "", ejecutivo = "", metasTxt = "" }) {
   const puedeLeads = menus.ejecutivo || menus.jefa || menus.dashboard;
@@ -89,6 +151,8 @@ export function contextoSistema({ db, menus = {}, hoy, pregunta = "", ejecutivo 
       unidades.forEach((u) => A.filter((r) => String(r.lote).trim() === u).slice(0, 8).forEach((r) => L.push(`- unidad ${u} · ${r.cliente} · ejecutivo ${r.ejecutivo} · ${r.proyecto} · estado ${r.estado} · reserva ${r.fechaReserva || "—"} · promesa ${r.fechaPromesa || "—"} · escritura ${r.fechaEscritura || "—"}`)));
     }
   }
+
+  if (menus.dashboard) { const d = resumenDashboard(db, hoy, pregunta); if (d) L.push("\n" + d); }
 
   if (puedePrecios) {
     const P = Object.values(db?.listaPrecios || {});
