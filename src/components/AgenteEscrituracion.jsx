@@ -4,10 +4,11 @@ import { guardarConocimientoAgente, crearPropuestaAgente, fetchConocimientoAgent
 import { supabase } from "../supabaseClient";
 import { pendientes, contextoAgente, crearAnonimizador } from "../lib/agenteEscrituracion";
 import AgenteLibre from "./AgenteLibre";
+import { clientesDeCrm } from "../lib/contextoSistema";
 
 const COL = { bad: "bg-rose-50 text-rose-600", warn: "bg-amber-50 text-amber-700", pend: "bg-stone-100 text-stone-500", ok: "bg-emerald-50 text-emerald-700" };
 const TXT = { bad: "Vencido", warn: "Por vencer", pend: "Pendiente", ok: "En plazo" };
-const SUGERIDAS = ["¿Qué tengo pendiente hoy?", "¿Qué unidades están vencidas?", "¿Qué debo revisar antes de enviar el borrador a notaría?", "¿Qué hago si el CBR emite reparos?", "¿Cómo funciona el alzamiento de hipoteca?", "Compara el borrador adjunto con la promesa", "Genera el informe de cierre de una unidad", "¿Quiénes están pendientes de nominar?", "¿Qué documentos faltan por cliente en Nominación?", "¿Qué le falta al RUT 12.345.678-9 para nominar?"];
+const SUGERIDAS = ["¿Qué tengo pendiente hoy?", "¿Qué unidades están vencidas?", "¿Qué debo revisar antes de enviar el borrador a notaría?", "¿Qué hago si el CBR emite reparos?", "¿Cómo funciona el alzamiento de hipoteca?", "Compara el borrador adjunto con la promesa", "Genera el informe de cierre de una unidad", "¿Qué clientes tiene Ana con acción vencida?", "Dame el resumen de leads por ejecutivo", "¿Qué unidades quedan disponibles?", "¿Quiénes están pendientes de nominar?", "¿Qué documentos faltan por cliente en Nominación?", "¿Qué le falta al RUT 12.345.678-9 para nominar?"];
 
 function Item({ x }) {
   return (
@@ -22,7 +23,7 @@ function Item({ x }) {
   );
 }
 
-export default function AgenteEscrituracion({ esAdmin, avisar, filas, cfg, hoy, proyecto, esGestor, miEjecutivo, usuario, onAbrir, nomin = [], soloPanel = false }) {
+export default function AgenteEscrituracion({ esAdmin, avisar, filas, cfg, hoy, proyecto, esGestor, miEjecutivo, usuario, onAbrir, nomin = [], crm = null, soloPanel = false }) {
   const ejecutivos = useMemo(() => [...new Set(filas.map((f) => f.c.ejecutivo).filter(Boolean))].sort(), [filas]);
   const [ej, setEj] = useState(esGestor ? "" : miEjecutivo || "");
   const alcance = esGestor ? ej : miEjecutivo || "";
@@ -31,7 +32,7 @@ export default function AgenteEscrituracion({ esAdmin, avisar, filas, cfg, hoy, 
   const [txt, setTxt] = useState("");
   const [cargando, setCargando] = useState(false);
   const [adjuntos, setAdjuntos] = useState([]);
-  const anonimo = useMemo(() => crearAnonimizador(filas, nomin), [filas, nomin]);
+  const anonimo = useMemo(() => crearAnonimizador(filas, [...nomin, ...(crm ? clientesDeCrm(crm.db) : [])]), [filas, nomin, crm?.db]);
   const [verIA, setVerIA] = useState(!!cfg.ia);
   useEffect(() => { setVerIA(!!cfg.ia); }, [cfg.ia]);
   const unidadesDoc = useMemo(() => filas.filter(({ c }) => [...Object.values(c.datos.docs || {})].some((x) => x?.path)), [filas]);
@@ -90,7 +91,7 @@ export default function AgenteEscrituracion({ esAdmin, avisar, filas, cfg, hoy, 
       const r = await fetch("/api/agente-escrituracion", {
         method: "POST",
         headers: { "content-type": "application/json", Authorization: `Bearer ${s?.session?.access_token || ""}` },
-        body: JSON.stringify({ adjuntos: adj, mensajes: hist.map((m) => ({ role: m.role, content: anonimo.anon(m.content) })), contexto: anonimo.anon(contextoAgente({ filas, cfg, hoy, proyecto, ejecutivo: alcance, usuario, pregunta: q, nomin })) }),
+        body: JSON.stringify({ adjuntos: adj, mensajes: hist.map((m) => ({ role: m.role, content: anonimo.anon(m.content) })), contexto: anonimo.anon(contextoAgente({ filas, cfg, hoy, proyecto, ejecutivo: alcance, usuario, pregunta: [...hist.filter((m) => m.role === "user").slice(-3, -1).map((m) => m.content), q].filter((x, i, a) => i === a.length - 1 || q.split(/\s+/).length <= 6).join(" "), nomin, crm })) }),
       });
       const ct = r.headers.get("content-type") || "";
       if (r.ok && ct.includes("ndjson")) {

@@ -95,33 +95,67 @@ const nrm = (t) => String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLo
 const rutPlano = (t) => String(t || "").replace(/[^0-9kK]/g, "").toLowerCase();
 export const RUT_RE = /\b\d{1,2}\.?\d{3}\.?\d{3}-?[\dkK]\b/g;
 
-// Búsqueda por RUT (con o sin puntos/guion, completo o parcial) o por nombre (en cualquier orden).
-export function buscarClientes(lista, q) {
-  const t = nrm(q).trim();
-  if (!t) return [];
-  const rp = rutPlano(t);
-  const soloRut = /^[0-9.\-kK ]+$/.test(t) && rp.length >= 4;
-  const toks = t.split(/[^a-zñ0-9]+/).filter((s) => s.length > 1);
-  return lista.filter((r) => {
-    if (rp.length >= 4 && (soloRut || /\d{6}/.test(rp))) { if (rutPlano(r.rut).includes(rp)) return true; if (soloRut) return false; }
-    const n = nrm(r.nombre);
-    return toks.length > 0 && toks.every((k) => n.includes(k));
-  });
+// ---------- Búsqueda flexible (RUT parcial, nombre aproximado, varias palabras) ----------
+const PARADAS = new Set("busca buscar buscame busque encuentra encuentrame dime dame muestra muestrame quiero necesito consulta consultar revisa revisar dato datos info informacion cliente clientes persona gente rut run nombre nombres apellido que cual cuales como cuando donde quien quienes para por con sin del los las una uno unos unas esta este estos estas tiene tienen tengo falta faltan faltante faltantes documento documentos docs nominacion nominado nominada nominados nominar pendiente pendientes estado carpeta credito subsidio sendero monte favor porfa hola gracias todo todos toda todas mas mis sus esto eso ese esa son hay estan esta ver todas".split(" "));
+const lev1 = (a, b) => { // ¿distancia de edición <= 1?
+  if (a === b) return true;
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0, j = 0, d = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { i++; j++; continue; }
+    if (++d > 1) return false;
+    if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; }
+  }
+  return d + (a.length - i) + (b.length - j) <= 1;
+};
+const palabrasNombre = (r) => nrm(r.nombre).split(/[^a-zñ0-9]+/).filter(Boolean);
+// Puntaje de una palabra contra el nombre: 3 exacta, 2 empieza/contiene, 1 parecida (1 letra de diferencia)
+function puntajePalabra(w, toks) {
+  let best = 0;
+  for (const t of toks) {
+    if (t === w) return 3;
+    if (w.length >= 3 && (t.startsWith(w) || (t.length >= 4 && w.startsWith(t)))) best = Math.max(best, 2);
+    else if (w.length >= 4 && t.includes(w)) best = Math.max(best, 2);
+    else if (w.length >= 5 && t.length >= 4 && lev1(w, t)) best = Math.max(best, 1);
+    else if (w.length >= 5 && t.length >= 5 && w.slice(0, 4) === t.slice(0, 4) && (t.startsWith(w.slice(0, -1)) || w.startsWith(t.slice(0, -1)))) best = Math.max(best, 1);
+  }
+  return best;
+}
+// Extrae de un texto libre: secuencias numéricas (posible RUT) y palabras de nombre.
+export function terminosDe(texto) {
+  const t = nrm(texto);
+  const nums = [];
+  for (const m of t.match(/\d[\d.\-]*[\dk]?|\d/g) || []) { const p = rutPlano(m); if (p.length >= 3) nums.push(p); }
+  const palabras = (t.replace(/\d[\d.\-]*[\dk]?/g, " ").match(/[a-zñ]+/g) || []).filter((w) => w.length >= 3 && !PARADAS.has(w));
+  return { nums: [...new Set(nums)], palabras: [...new Set(palabras)] };
+}
+// modo "todas": cada término debe coincidir (búsqueda del panel). modo "alguna": basta con alguno (chat).
+export function buscarDifuso(lista, texto, modo = "alguna") {
+  const { nums, palabras } = terminosDe(texto);
+  if (!nums.length && !palabras.length) return [];
+  const sc = lista.map((r) => {
+    const rp = rutPlano(r.rut), cuerpo = rp.slice(0, -1);
+    const toks = palabrasNombre(r);
+    let puntos = 0, aciertos = 0;
+    const total = nums.length + palabras.length;
+    for (const n of nums) { if (cuerpo.startsWith(n) || cuerpo.includes(n) || rp.includes(n)) { puntos += 4 + Math.min(n.length, 8); aciertos++; } }
+    for (const w of palabras) { const p = puntajePalabra(w, toks); if (p) { puntos += p; aciertos++; } }
+    return { r, puntos, aciertos, total };
+  }).filter((x) => x.aciertos > 0 && (modo === "alguna" || x.aciertos === x.total));
+  sc.sort((a, b) => b.aciertos - a.aciertos || b.puntos - a.puntos || String(a.r.nombre).localeCompare(b.r.nombre));
+  if (modo === "alguna" && sc.length) { const top = sc[0].aciertos; return sc.filter((x) => x.aciertos === top).map((x) => x.r); }
+  return sc.map((x) => x.r);
 }
 
-// Clientes mencionados dentro de una frase (por RUT o por nombre) — para el chat.
+// Panel: primero todas las palabras; si no hay nada, coincidencias parciales.
+export function buscarClientes(lista, q) {
+  const exacto = buscarDifuso(lista, q, "todas");
+  return exacto.length ? { lista: exacto, parcial: false } : { lista: buscarDifuso(lista, q, "alguna"), parcial: true };
+}
+
+// Clientes mencionados dentro de una frase (por RUT completo o parcial, o por nombre aproximado) — para el chat.
 export function encontrarEnTexto(lista, texto) {
-  const ruts = new Set((String(texto || "").match(RUT_RE) || []).map(rutPlano));
-  const t = nrm(texto);
-  const out = [];
-  for (const r of lista) {
-    if (ruts.has(rutPlano(r.rut))) { out.push(r); continue; }
-    const toks = nrm(r.nombre).split(/[^a-zñ0-9]+/).filter((s) => s.length > 3);
-    if (!toks.length) continue;
-    const hits = toks.filter((k) => new RegExp(`\\b${k}\\b`).test(t)).length;
-    if (hits >= Math.min(2, toks.length)) out.push(r);
-  }
-  return out.slice(0, 5);
+  return buscarDifuso(lista, texto, "alguna");
 }
 
 // Alias para anonimizar a los clientes de Nominación ante el servicio de IA.
@@ -140,12 +174,16 @@ export function contextoNominacion({ lista, hoy, pregunta = "", ejecutivo = "" }
   const porDoc = {};
   S.ev.filter((o) => o.e.estado !== "renuncia").forEach((o) => o.e.faltan.forEach((f) => { porDoc[f.corto] = (porDoc[f.corto] || 0) + 1; }));
   L.push("Documentos faltantes (clientes activos): " + (Object.entries(porDoc).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join("; ") || "ninguno"));
-  const detalle = (o) => `- ${o.r.nombre} · ${o.r.programa || "—"} · ${o.r.marca || "—"} · estado ${o.e.estado === "nominado" ? `NOMINADO (${o.r.serv})` : o.e.estado === "renuncia" ? "RENUNCIA" : "POR NOMINAR"} · crédito ${o.e.credito} · carpeta ${o.r.carpeta || "—"} ${o.r.obs2 || ""} · cartón ${o.r.carton || "—"} · ejecutivo ${o.r.ejecutivo || "—"} · FALTAN: ${lineaFaltan(o.e)}${o.e.obs.length ? ` · con observación: ${o.e.obs.join("; ")}` : ""}${o.r.observacion ? ` · obs: ${String(o.r.observacion).slice(0, 200)}` : ""}`;
-  const foco = encontrarEnTexto(base, pregunta);
+  const hallados = encontrarEnTexto(base, pregunta);
+  const foco = hallados.length === 1 ? hallados : [];
   // Si la pregunta no trata de esto, solo se envía el resumen (respuestas más rápidas).
-  const tema = foco.length > 0 || /nomin|serviu|postul|carpeta|rukan|document|falta|pendient|cliente|renunc|credito|cedula|declaraci|rut\b|listo|vencid|nominad/.test(nrm(pregunta));
+  const tema = hallados.length > 0 || /nomin|serviu|postul|carpeta|rukan|document|falta|pendient|cliente|renunc|credito|cedula|declaraci|rut\b|listo|vencid|nominad|busca/.test(nrm(pregunta));
   if (!tema) return L.join("\n") + "\n(Detalle por cliente omitido: pregunta por nominación, por un cliente o por documentos faltantes para verlo.)";
-  if (foco.length) L.push("\nCLIENTE(S) CONSULTADO(S) POR NOMBRE O RUT EN LA PREGUNTA (el RUT de la pregunta aparece como [RUT]; corresponde a estos):\n" + foco.map((r) => detalle({ r, e: evaluar(r, hoy) })).join("\n"));
+  const detalle = (o) => `- ${o.r.nombre} · proyecto ${o.r.proyecto || "—"} · ${o.r.programa || "—"} · ${o.r.marca || "—"} · modelo ${o.r.modelo || "—"} · estado ${o.e.estado === "nominado" ? `NOMINADO (${o.r.serv})` : o.e.estado === "renuncia" ? "RENUNCIA" : "POR NOMINAR"} · crédito ${o.e.credito} · carpeta ${o.r.carpeta || "—"} ${o.r.obs2 || ""} · cartón ${o.r.carton || "—"} · ejecutivo ${o.r.ejecutivo || "—"} · FALTAN: ${lineaFaltan(o.e)}${o.e.obs.length ? ` · con observación: ${o.e.obs.join("; ")}` : ""}${o.r.observacion ? ` · obs: ${String(o.r.observacion).slice(0, 200)}` : ""}`;
+  if (foco.length) L.push("\nCLIENTE(S) ENCONTRADO(S) POR NOMBRE O RUT (búsqueda flexible; el RUT o fragmento de la pregunta puede aparecer como [RUT] o como número, y corresponde a estos):\n" + foco.map((r) => detalle({ r, e: evaluar(r, hoy) })).join("\n"));
+  else if (hallados.length) L.push(`\nCOINCIDENCIAS CON LA BÚSQUEDA (${hallados.length}${hallados.length > 40 ? "; se muestran 40" : ""}). Son varias: muéstralas al usuario como opciones (nombre, proyecto, programa, estado) y pregúntale cuál quiere revisar o por qué dato acotar (proyecto, apellido, parte del RUT):\n` + hallados.slice(0, 40).map((r) => { const e = evaluar(r, hoy); return `- ${r.nombre} · proyecto ${r.proyecto || "—"} · ${r.programa || "—"} · ${r.marca || "—"} · ${e.estado === "nominado" ? "nominado" : e.estado === "renuncia" ? "renuncia" : "por nominar"} · ${hallados.length <= 8 ? `FALTAN: ${lineaFaltan(e)}` : `faltan ${e.faltan.length} documentos`}`; }).join("\n"));
+  // Búsqueda de un cliente concreto: no hace falta mandar el listado completo.
+  if (hallados.length && !/pendient|todos|todas|lista|quienes|faltan|resumen|cuantos/.test(nrm(pregunta))) return L.join("\n");
   const linea = (o) => `- ${o.r.nombre} · ${o.e.estado === "nominado" ? "nominado" : "por nominar"} · crédito ${o.e.credito} · FALTAN: ${lineaFaltan(o.e)}`;
   const CAP = 120;
   const pend = S.porNominar.filter((o) => !foco.includes(o.r));

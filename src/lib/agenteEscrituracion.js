@@ -1,5 +1,6 @@
 // Pendientes por usuario y contexto para el agente de Escrituración.
 // Todo se calcula en el navegador con los mismos datos que ve el usuario.
+import { contextoSistema } from "./contextoSistema";
 import { contextoNominacion, enAlcanceNom, resumen } from "./nominacion";
 import { ETAPAS, estadoDoc, estadoFecha, quien, fmtLarga, fmtCorta, diasCorridos } from "./escrituracion";
 
@@ -61,7 +62,7 @@ function unidadesParaContexto(enAlcance, pregunta) {
 }
 
 // Texto compacto con los datos que el agente puede usar (ya filtrado para el usuario).
-export function contextoAgente({ filas, cfg, hoy, proyecto, ejecutivo, usuario, pregunta = "", nomin = [] }) {
+export function contextoAgente({ filas, cfg, hoy, proyecto, ejecutivo, usuario, pregunta = "", nomin = [], crm = null }) {
   const p = pendientes({ filas, cfg, hoy, proyecto, ejecutivo });
   const L = [];
   L.push(`Fecha de hoy: ${fmtLarga(hoy)}. Usuario: ${usuario}. Alcance: ${ejecutivo ? `unidades del ejecutivo ${ejecutivo}` : "todas las unidades del proyecto"}.`);
@@ -84,6 +85,7 @@ export function contextoAgente({ filas, cfg, hoy, proyecto, ejecutivo, usuario, 
   L.push("Bancos configurados: " + cfg.bancos.join(", "));
   const nom = contextoNominacion({ lista: nomin, hoy, pregunta, ejecutivo });
   if (nom) L.push("\n" + nom);
+  if (crm) L.push("\n" + contextoSistema({ db: crm.db, menus: crm.menus, hoy, pregunta, ejecutivo, metasTxt: crm.metasTxt }));
   return L.join("\n");
 }
 
@@ -119,39 +121,60 @@ const GATE_ITEMS = [
 ];
 
 // ---------- Anonimización para el servicio de IA ----------
-// Los nombres de clientes y los RUT nunca salen del navegador: se reemplazan por alias
-// (Cliente_A1) al enviar y se vuelven a poner al mostrar la respuesta.
-const esc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+// Los nombres de clientes, RUT, teléfonos y correos nunca salen del navegador: se reemplazan por alias
+// (Cliente_A1) al enviar y se vuelven a poner al mostrar la respuesta. Los nombres se buscan palabra por
+// palabra (sin distinguir mayúsculas ni tildes), así funciona aun con miles de clientes.
+const sinTilde = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const TOKENS = /[\p{L}\p{N}]+|[^\p{L}\p{N}]+/gu;
 export function crearAnonimizador(filas, extras = []) {
   const usados = new Set();
-  const pares = [];
-  for (const { c } of filas) {
-    const nombre = String(c.cliente || "").trim();
-    if (nombre.length < 4) continue;
-    let alias = `Cliente_${String(c.unidad || c.clave).replace(/[^A-Za-z0-9]/g, "")}`;
-    while (usados.has(alias)) alias += "x";
-    usados.add(alias);
-    pares.push([nombre, alias]);
+  const lista = []; // [nombre, alias]
+  const vistos = new Set();
+  const agregar = (nombre, alias) => {
+    const n = String(nombre || "").trim();
+    if (n.length < 4 || vistos.has(sinTilde(n))) return;
+    vistos.add(sinTilde(n));
+    let a = alias;
+    while (usados.has(a)) a += "x";
+    usados.add(a);
+    lista.push([n, a]);
+  };
+  for (const { c } of filas) agregar(c.cliente, `Cliente_${String(c.unidad || c.clave).replace(/[^A-Za-z0-9]/g, "")}`);
+  for (const r of extras) agregar(r.nombre, r.alias || `Cliente_N${r.n}`);
+  const porPrimera = new Map(); // primera palabra -> [{ pal: [..], alias }] (más largos primero)
+  for (const [n, alias] of lista) {
+    const pal = sinTilde(n).match(/[\p{L}\p{N}]+/gu) || [];
+    if (!pal.length) continue;
+    (porPrimera.get(pal[0]) || porPrimera.set(pal[0], []).get(pal[0])).push({ pal, alias });
   }
-  // Clientes de Nominación que no están en Escrituración: alias Cliente_N<n>
-  const ya = new Set(pares.map(([n]) => n.toLowerCase()));
-  for (const r of extras) {
-    const nombre = String(r.nombre || "").trim();
-    if (nombre.length < 4 || ya.has(nombre.toLowerCase())) continue;
-    ya.add(nombre.toLowerCase());
-    let alias = `Cliente_N${r.n}`;
-    while (usados.has(alias)) alias += "x";
-    usados.add(alias);
-    pares.push([nombre, alias]);
-  }
-  pares.sort((a, b) => b[0].length - a[0].length);
-  const reNombres = pares.length ? new RegExp(pares.map(([n]) => esc(n)).join("|"), "gi") : null;
-  const porNombre = new Map(pares.map(([n, a]) => [n.toLowerCase(), a]));
-  const porAlias = new Map(pares.map(([n, a]) => [a, n]));
-  const reAlias = pares.length ? new RegExp(pares.map(([, a]) => esc(a)).join("|"), "g") : null;
+  for (const v of porPrimera.values()) v.sort((a, b) => b.pal.length - a.pal.length);
+  const porAlias = new Map(lista.map(([n, a]) => [a, n]));
   const RUT = /\b\d{1,2}\.?\d{3}\.?\d{3}-?[\dkK]\b/g;
+  const MAIL = /[\w.+-]+@[\w-]+(\.[\w-]+)+/g;
+  const FONO = /(\+?56\s?)?\b9[\s-]?\d{4}[\s-]?\d{4}\b/g;
   return {
-    anon: (t) => { let s = String(t || "").replace(RUT, "[RUT]"); if (reNombres) s = s.replace(reNombres, (m) => porNombre.get(m.toLowerCase()) || m); return s; },
-    real: (t) => (reAlias ? String(t || "").replace(reAlias, (m) => porAlias.get(m) || m) : String(t || "")),
+    anon: (t) => {
+      const base = String(t || "").replace(MAIL, "[correo]").replace(RUT, "[RUT]").replace(FONO, "[teléfono]");
+      if (!porPrimera.size) return base;
+      const tk = base.match(TOKENS) || [];
+      let out = "";
+      for (let i = 0; i < tk.length; i++) {
+        const cands = /^[\p{L}\p{N}]/u.test(tk[i]) ? porPrimera.get(sinTilde(tk[i])) : null;
+        let hit = null;
+        if (cands) {
+          for (const c of cands) {
+            let j = i, k = 0;
+            for (; k < c.pal.length; k++, j += 2) {
+              if (k > 0 && !/^\s+$/.test(tk[j - 1] || "x")) break;
+              if (sinTilde(tk[j]) !== c.pal[k]) break;
+            }
+            if (k === c.pal.length) { hit = { c, fin: j - 2 }; break; }
+          }
+        }
+        if (hit) { out += hit.c.alias; i = hit.fin; } else out += tk[i];
+      }
+      return out;
+    },
+    real: (t) => String(t || "").replace(/Cliente_[A-Za-z0-9]+/g, (m) => porAlias.get(m) || m),
   };
 }

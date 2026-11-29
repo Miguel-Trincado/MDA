@@ -443,7 +443,7 @@ function AppInner() {
         {view === "miscomisiones" && menus.miscomisiones && <MisComisiones ejecutivo={miEjecutivo} />}
         {view === "metas" && menus.metas && <MetasView db={db} esAdmin={esAdmin} />}
         {view === "nominacion" && menus.nominacion && <NominacionView db={db} esAdmin={esAdmin} onIrEscrituracion={() => setView("escrituracion")} />}
-        {view === "escrituracion" && menus.escrituracion && <EscrituracionView db={db} esAdmin={esAdmin} esGestor={esAdmin || esJefe} miEjecutivo={miEjecutivo} usuario={authSession?.user?.email || ""} abrirClave={abrirClave} onAbierto={() => setAbrirClave("")} />}
+        {view === "escrituracion" && menus.escrituracion && <EscrituracionView db={db} dbCrm={dbParaVista} menus={menus} esAdmin={esAdmin} esGestor={esAdmin || esJefe} miEjecutivo={miEjecutivo} usuario={authSession?.user?.email || ""} abrirClave={abrirClave} onAbierto={() => setAbrirClave("")} />}
         {view === "jefa" && menus.jefa && (
           <JefaView
             db={db}
@@ -453,7 +453,7 @@ function AppInner() {
             onRevisado={markRevisado}
           />
         )}
-        {authSession && menus.escrituracion && <AgenteFlotante db={db} esAdmin={esAdmin} esGestor={esAdmin || esJefe} miEjecutivo={miEjecutivo} usuario={authSession?.user?.email || ""} onAbrir={(k) => { setAbrirClave(k); setView("escrituracion"); }} />}
+        {authSession && menus.escrituracion && <AgenteFlotante db={db} dbCrm={dbParaVista} menus={menus} esAdmin={esAdmin} esGestor={esAdmin || esJefe} miEjecutivo={miEjecutivo} usuario={authSession?.user?.email || ""} onAbrir={(k) => { setAbrirClave(k); setView("escrituracion"); }} />}
         </Suspense>
       </div>
       <EditorDiseno puedeEditar={esAdmin} />

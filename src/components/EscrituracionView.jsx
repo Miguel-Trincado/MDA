@@ -19,7 +19,7 @@ const Card = ({ title, children, className = "" }) => (
   <div className={`bg-white border border-[#EEF1F8] rounded-2xl p-4 shadow-card ${className}`}>{title && <div className="text-[11px] font-extrabold tracking-wider text-[#13234A] mb-3">{title}</div>}{children}</div>
 );
 
-export default function EscrituracionView({ db, esAdmin, esGestor, miEjecutivo, usuario, abrirClave, onAbierto }) {
+export default function EscrituracionView({ db, esAdmin, esGestor, miEjecutivo, usuario, abrirClave, onAbierto, dbCrm, menus }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [tab, setTab] = useState("seg");
@@ -34,7 +34,7 @@ export default function EscrituracionView({ db, esAdmin, esGestor, miEjecutivo, 
   }
   useEffect(() => { cargar(); }, []);
   const [nomFilas, setNomFilas] = useState([]);
-  useEffect(() => { fetchNominacion().then(setNomFilas).catch(() => setNomFilas([])); }, []);
+  useEffect(() => { if (menus?.nominacion) fetchNominacion().then(setNomFilas).catch(() => setNomFilas([])); }, []);
 
   const cfg = useMemo(() => cfgEfectiva(data?.config), [data]);
   const unidades = useMemo(() => unidadesSendero(db.avalCompleto), [db.avalCompleto]);
@@ -117,7 +117,7 @@ export default function EscrituracionView({ db, esAdmin, esGestor, miEjecutivo, 
           </div>
         </>
       ) : tab === "agente" ? (
-        <AgenteEscrituracion esAdmin={!!esAdmin} avisar={avisar} filas={filas} cfg={cfg} hoy={hoy} proyecto={proyecto} esGestor={!!esGestor} miEjecutivo={miEjecutivo} usuario={usuario || ""} nomin={nomin} onAbrir={setFicha} />
+        <AgenteEscrituracion esAdmin={!!esAdmin} avisar={avisar} filas={filas} cfg={cfg} hoy={hoy} proyecto={proyecto} esGestor={!!esGestor} miEjecutivo={miEjecutivo} usuario={usuario || ""} nomin={nomin} crm={dbCrm ? { db: dbCrm, menus: menus || {}, metasTxt: "" } : null} onAbrir={setFicha} />
       ) : tab === "venc" ? (
         <Vencimientos filas={filas} cfg={cfg} hoy={hoy} onAbrir={setFicha} proyecto={proyecto} onGuardar={guardarCaso} avisar={avisar} />
       ) : tab === "ensenar" ? (
