@@ -1052,3 +1052,49 @@ export async function descargarDocumentoRemote(path) {
   if (error) throw error;
   return data;
 }
+
+/* Conocimiento adicional del agente (migración v207) */
+export async function fetchConocimientoAgente() {
+  const { data, error } = await supabase.from("agente_conocimiento").select("*").order("orden", { ascending: true }).order("id", { ascending: true });
+  if (error) throw error;
+  return data || [];
+}
+export async function guardarConocimientoAgente(k) {
+  const row = { titulo: k.titulo, contenido: k.contenido, categoria: k.categoria || "General", activo: k.activo, orden: k.orden || 0, updated_at: new Date().toISOString() };
+  const q = k.id ? supabase.from("agente_conocimiento").update(row).eq("id", k.id) : supabase.from("agente_conocimiento").insert(row);
+  const { error } = await q;
+  if (error) throw error;
+}
+export async function eliminarConocimientoAgente(id) {
+  const { error } = await supabase.from("agente_conocimiento").delete().eq("id", id);
+  if (error) throw error;
+}
+
+/* Retroalimentación del agente (migración v208) */
+export async function crearPropuestaAgente(p) {
+  const { data: s } = await supabase.auth.getUser();
+  const row = { ...p, autor: s?.user?.id, autor_email: s?.user?.email || null };
+  const { error } = await supabase.from("agente_propuestas").insert(row);
+  if (error) throw error;
+}
+export async function fetchPropuestasAgente() {
+  const { data, error } = await supabase.from("agente_propuestas").select("*").order("created_at", { ascending: false }).limit(300);
+  if (error) throw error;
+  return data || [];
+}
+export async function actualizarPropuestaAgente(id, estado) {
+  const { error } = await supabase.from("agente_propuestas").update({ estado }).eq("id", id);
+  if (error) throw error;
+}
+
+/* Bitácora del agente (migración v209) */
+export async function crearBitacoraAgente(b) {
+  const { data: s } = await supabase.auth.getUser();
+  const { error } = await supabase.from("agente_bitacora").insert({ ...b, autor: s?.user?.id, autor_email: s?.user?.email || null });
+  if (error) throw error;
+}
+export async function fetchBitacoraAgente() {
+  const { data, error } = await supabase.from("agente_bitacora").select("*").order("created_at", { ascending: false }).limit(200);
+  if (error) throw error;
+  return data || [];
+}

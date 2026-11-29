@@ -1,0 +1,75 @@
+// Pendientes por usuario y contexto para el agente de Escrituración.
+// Todo se calcula en el navegador con los mismos datos que ve el usuario.
+import { ETAPAS, estadoDoc, estadoFecha, quien, fmtLarga, fmtCorta, diasCorridos } from "./escrituracion";
+
+const ETAPA_DOC = { 2: 2, 3: 2, 4: 1, 5: 3 }; // id de documento por unidad -> etapa (índice) desde la que se exige
+const SEV = { bad: 0, warn: 1, pend: 2, ok: 3 };
+
+// Devuelve { suyos, terceros, proyecto } ordenados por gravedad.
+// ejecutivo: nombre del ejecutivo cuyos casos se miran ("" = todos).
+export function pendientes({ filas, cfg, hoy, proyecto, ejecutivo }) {
+  const suyos = [];
+  const terceros = [];
+  const norm = (s) => String(s || "").trim().toLowerCase();
+  for (const { c, k } of filas) {
+    if (ejecutivo && norm(c.ejecutivo) !== norm(ejecutivo)) continue;
+    const base = { clave: c.clave, unidad: c.unidad || c.clave, cliente: c.cliente, ejecutivo: c.ejecutivo || "Sin asignar" };
+    if (k.estado !== "done") {
+      const [rol, nom] = quien(k.actual, c, cfg);
+      const sev = k.estado === "bad" ? "bad" : k.estado === "warn" ? "warn" : "ok";
+      const it = { ...base, sev, tipo: "paso", texto: `${ETAPAS[k.actual.e][0]} · paso ${k.actual.n}: ${k.actual.nom}`, detalle: `${k.dias}/${k.sla} d · vence ${fmtCorta(k.venc)}`, quien: `${nom} (${rol})` };
+      (k.actual.resp === "MDA" ? suyos : terceros).push(it);
+    }
+    cfg.docs.filter((d) => !d.proy).forEach((d) => {
+      const e = estadoDoc(d, c.datos.docs?.[d.id], cfg, hoy);
+      if (e.est === "bad") suyos.push({ ...base, sev: "bad", tipo: "doc", texto: `${d.nom} vencido`, detalle: `venció hace ${-e.rest} d`, quien: "Ejecutivo" });
+      else if (e.est === "warn") suyos.push({ ...base, sev: "warn", tipo: "doc", texto: `${d.nom} por vencer`, detalle: `vence en ${e.rest} d`, quien: "Ejecutivo" });
+      else if (e.est === "pend" && k.estado !== "done" && k.actual.e >= ETAPA_DOC[d.id]) suyos.push({ ...base, sev: "pend", tipo: "doc", texto: `${d.nom}: sin cargar`, detalle: "ya corresponde tenerlo", quien: "Ejecutivo" });
+    });
+    cfg.fechas.forEach((f) => {
+      const e = estadoFecha(f, hoy);
+      if (e.d && k.estado !== "done" && k.fin > e.d) suyos.push({ ...base, sev: "bad", tipo: "fecha", texto: `Proyección posterior a “${f.nom}”`, detalle: `término proyectado ${fmtLarga(k.fin)} vs límite ${fmtLarga(e.d)}`, quien: "Ejecutivo" });
+    });
+  }
+  const proy = [];
+  cfg.fechas.forEach((f) => {
+    const e = estadoFecha(f, hoy);
+    if (!e.d) proy.push({ sev: "pend", texto: `${f.nom}: sin fecha definida`, detalle: "se define en Configurar SLA" });
+    else if (e.est !== "ok") proy.push({ sev: e.est, texto: f.nom, detalle: e.rest < 0 ? `venció hace ${-e.rest} d` : `vence en ${e.rest} d (${fmtLarga(e.d)})` });
+  });
+  cfg.docs.filter((d) => d.proy).forEach((d) => {
+    const e = estadoDoc(d, proyecto.datos.docs?.[d.id], cfg, hoy);
+    if (e.est === "bad") proy.push({ sev: "bad", texto: `${d.nom} (proyecto) vencido`, detalle: `venció hace ${-e.rest} d` });
+    else if (e.est === "warn") proy.push({ sev: "warn", texto: `${d.nom} (proyecto) por vencer`, detalle: `vence en ${e.rest} d` });
+    else if (e.est === "pend") proy.push({ sev: "pend", texto: `${d.nom} (proyecto): sin cargar`, detalle: "" });
+  });
+  const ord = (a, b) => SEV[a.sev] - SEV[b.sev];
+  return { suyos: suyos.sort(ord), terceros: terceros.sort(ord), proyecto: proy.sort(ord) };
+}
+
+// Texto compacto con los datos que el agente puede usar (ya filtrado para el usuario).
+export function contextoAgente({ filas, cfg, hoy, proyecto, ejecutivo, usuario }) {
+  const p = pendientes({ filas, cfg, hoy, proyecto, ejecutivo });
+  const L = [];
+  L.push(`Fecha de hoy: ${fmtLarga(hoy)}. Usuario: ${usuario}. Alcance: ${ejecutivo ? `unidades del ejecutivo ${ejecutivo}` : "todas las unidades del proyecto"}.`);
+  L.push(`SLA en días ${cfg.habiles ? "hábiles" : "corridos"}; aviso "por vencer" ${cfg.aviso} d antes; aviso de documentos ${cfg.docAviso} d.`);
+  L.push("SLA y responsable configurados por paso: " + cfg.pasos.filter((s) => !s.cond || true).map((s) => `${ETAPAS[s.e][0]}.${s.n} ${s.resp}/${s.sla}d`).join("; "));
+  L.push("Vigencia de documentos (días corridos): " + cfg.docs.map((d) => `${d.nom}: ${d.dias ?? "sin vencimiento"}`).join("; "));
+  const enAlcance = filas.filter(({ c }) => !ejecutivo || String(c.ejecutivo || "").trim().toLowerCase() === ejecutivo.trim().toLowerCase());
+  const cuenta = (e) => enAlcance.filter((f) => f.k.estado === e).length;
+  L.push(`Unidades en seguimiento: ${enAlcance.length} (en plazo ${cuenta("ok")}, por vencer ${cuenta("warn")}, vencidas ${cuenta("bad")}, terminadas ${cuenta("done")}).`);
+  const fmt = (x) => `- [${x.sev === "bad" ? "VENCIDO" : x.sev === "warn" ? "POR VENCER" : x.sev === "pend" ? "PENDIENTE" : "EN PLAZO"}] Unidad ${x.unidad} · ${x.cliente} · ej. ${x.ejecutivo} · ${x.texto} · ${x.detalle} · responsable ${x.quien}`;
+  L.push("\nLE TOCA AL EJECUTIVO (responsable MDA / documentos):\n" + (p.suyos.slice(0, 120).map(fmt).join("\n") || "(nada)"));
+  L.push("\nEN ESPERA DE TERCEROS (banco, cliente, notaría, CBR, etc.):\n" + (p.terceros.slice(0, 120).map(fmt).join("\n") || "(nada)"));
+  L.push("\nPROYECTO (aplica a todos):\n" + (p.proyecto.map((x) => `- [${x.sev}] ${x.texto} ${x.detalle}`).join("\n") || "(sin alertas)"));
+  L.push("\nFechas límite del proyecto: " + cfg.fechas.map((f) => `${f.nom}: ${f.f || "sin fecha"}`).join("; "));
+  L.push("\nUNIDADES (una línea por unidad; para informes y consultas puntuales):\n" + enAlcance.slice(0, 150).map(({ c, k }) => {
+    const hechos = k.pasos.filter((x) => x.fin).map((x) => `${ETAPAS[x.s.e][0]}.${x.s.n}:${fmtCorta(x.fin)}`).join(",");
+    const docs = cfg.docs.filter((d) => !d.proy).map((d) => { const e = estadoDoc(d, c.datos.docs?.[d.id], cfg, hoy); return `${d.nom}=${e.est === "pend" ? "sin cargar" : e.venc ? (e.rest < 0 ? "vencido" : `vigente ${e.rest}d`) : "cargado"}`; }).join("; ");
+    return `- ${c.unidad || c.clave} · ${c.cliente} · RUT ${c.rut || "—"} · ej. ${c.ejecutivo || "—"} · banco ${c.banco || "por definir"} · modalidad ${({ hipotecario: "crédito hipotecario sin subsidio", contado: "contado" })[c.datos.modalidad] || "subsidio DS19 con crédito hipotecario"} · ${k.estado === "done" ? "TERMINADA" : `etapa ${ETAPAS[k.etapa][0]}, paso actual ${k.actual.n} ${k.actual.nom} (${k.dias}/${k.sla} d, ${k.estado})`} · inicio ${c.datos.inicio || "—"} · reparos CBR ${c.datos.rep ? "sí" : "no"} · pasos terminados [${hechos}] · docs ${docs}`;
+  }).join("\n"));
+  L.push("Bancos configurados: " + cfg.bancos.join(", "));
+  return L.join("\n");
+}
+
+export { diasCorridos };

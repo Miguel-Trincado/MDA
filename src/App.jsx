@@ -441,7 +441,7 @@ function AppInner() {
         {view === "miscomisiones" && menus.miscomisiones && <MisComisiones ejecutivo={miEjecutivo} />}
         {view === "metas" && menus.metas && <MetasView db={db} esAdmin={esAdmin} />}
         {view === "nominacion" && menus.nominacion && <NominacionView db={db} esAdmin={esAdmin} onIrEscrituracion={() => setView("escrituracion")} />}
-        {view === "escrituracion" && menus.escrituracion && <EscrituracionView db={db} esAdmin={esAdmin} />}
+        {view === "escrituracion" && menus.escrituracion && <EscrituracionView db={db} esAdmin={esAdmin} esGestor={esAdmin || esJefe} miEjecutivo={miEjecutivo} usuario={authSession?.user?.email || ""} />}
         {view === "jefa" && menus.jefa && (
           <JefaView
             db={db}

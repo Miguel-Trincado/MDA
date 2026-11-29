@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import { Upload, Download, X, Plus, Trash2, Save, RefreshCw } from "lucide-react";
 import { PageHeader, PAGE_CLASS } from "./Shared";
 import { fetchEscrituracion, guardarEscrituracionConfigRemote, guardarCasoEscrituracionRemote, subirDocumentoRemote, descargarDocumentoRemote } from "../lib/db";
-import { ETAPAS, RESP_TIPOS, GATE, cfgEfectiva, cfgParaGuardar, calcularCaso, estadoDoc, estadoFecha, quien, unidadesSendero, isoDe, hoyLocal, fmtCorta, fmtLarga, diasCorridos } from "../lib/escrituracion";
+import { ETAPAS, RESP_TIPOS, GATE, cfgEfectiva, cfgParaGuardar, calcularCaso, estadoDoc, estadoFecha, quien, unidadesSendero, CLAVE_PROYECTO, isoDe, hoyLocal, fmtCorta, fmtLarga, diasCorridos } from "../lib/escrituracion";
+import AgenteEscrituracion from "./AgenteEscrituracion";
+import EnsenarAgente from "./EnsenarAgente";
 import { descargarBlob, nombreSeguro } from "../lib/zip";
 
 const COL = { ok: "bg-emerald-50 text-emerald-700", warn: "bg-amber-50 text-amber-700", bad: "bg-rose-50 text-rose-600", done: "bg-emerald-50 text-emerald-700", pend: "bg-stone-100 text-stone-500", cur: "bg-sky-50 text-sky-700", late: "bg-orange-50 text-orange-600" };
@@ -16,7 +18,7 @@ const Card = ({ title, children, className = "" }) => (
   <div className={`bg-white border border-[#EEF1F8] rounded-2xl p-4 shadow-card ${className}`}>{title && <div className="text-[11px] font-extrabold tracking-wider text-[#13234A] mb-3">{title}</div>}{children}</div>
 );
 
-export default function EscrituracionView({ db, esAdmin }) {
+export default function EscrituracionView({ db, esAdmin, esGestor, miEjecutivo, usuario }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [tab, setTab] = useState("seg");
@@ -33,7 +35,9 @@ export default function EscrituracionView({ db, esAdmin }) {
 
   const cfg = useMemo(() => cfgEfectiva(data?.config), [data]);
   const unidades = useMemo(() => unidadesSendero(db.avalCompleto), [db.avalCompleto]);
-  const casos = useMemo(() => (data?.casos || []).map((c) => ({ ...c, datos: c.datos || {} })), [data]);
+  const todosCasos = useMemo(() => (data?.casos || []).map((c) => ({ ...c, datos: c.datos || {} })), [data]);
+  const casos = useMemo(() => todosCasos.filter((c) => c.clave !== CLAVE_PROYECTO), [todosCasos]);
+  const proyecto = useMemo(() => todosCasos.find((c) => c.clave === CLAVE_PROYECTO) || { clave: CLAVE_PROYECTO, proyecto: "SENDERO DEL MONTE", datos: {} }, [todosCasos]);
   const filas = useMemo(() => casos.map((c) => ({ c, k: calcularCaso(c.datos, cfg, hoy) })), [casos, cfg, hoy]);
   const faltan = unidades.filter((u) => !casos.some((c) => c.clave === u.clave));
 
@@ -66,7 +70,7 @@ export default function EscrituracionView({ db, esAdmin }) {
       {aviso && <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[90] bg-[#0B1F4A] text-white text-sm px-4 py-3 rounded-xl shadow-lg">{aviso}</div>}
 
       <div className="flex gap-1 mb-4 border-b border-[#EEF1F8]">
-        {[["seg", "Seguimiento"], ["venc", "Vencimientos y documentos"], ...(esAdmin ? [["cfg", "Configurar SLA"]] : [])].map(([k, t]) => (
+        {[["seg", "Seguimiento"], ["agente", "Agente y pendientes"], ["venc", "Vencimientos y documentos"], ...(esAdmin ? [["cfg", "Configurar SLA"], ["ensenar", "Enseñar al agente"]] : [])].map(([k, t]) => (
           <button key={k} onClick={() => setTab(k)} className={`h-11 px-4 text-sm -mb-px border-b-2 ${tab === k ? "border-[#0F3D66] text-[#0F3D66] font-semibold" : "border-transparent text-stone-500"}`}>{t}</button>
         ))}
       </div>
@@ -107,39 +111,78 @@ export default function EscrituracionView({ db, esAdmin }) {
             </table>
           </div>
         </>
+      ) : tab === "agente" ? (
+        <AgenteEscrituracion esAdmin={!!esAdmin} avisar={avisar} filas={filas} cfg={cfg} hoy={hoy} proyecto={proyecto} esGestor={!!esGestor} miEjecutivo={miEjecutivo} usuario={usuario || ""} onAbrir={setFicha} />
       ) : tab === "venc" ? (
-        <Vencimientos filas={filas} cfg={cfg} hoy={hoy} onAbrir={setFicha} />
+        <Vencimientos filas={filas} cfg={cfg} hoy={hoy} onAbrir={setFicha} proyecto={proyecto} onGuardar={guardarCaso} avisar={avisar} />
+      ) : tab === "ensenar" ? (
+        <EnsenarAgente avisar={avisar} />
       ) : (
         <Config cfg={cfg} onGuardar={guardarCfg} />
       )}
 
-      {fr && <Ficha caso={fr.c} k={fr.k} cfg={cfg} hoy={hoy} onCerrar={() => setFicha(null)} onGuardar={guardarCaso} avisar={avisar} />}
+      {fr && <Ficha caso={fr.c} k={fr.k} cfg={cfg} hoy={hoy} proyecto={proyecto} onCerrar={() => setFicha(null)} onGuardar={guardarCaso} avisar={avisar} />}
     </div>
   );
 }
 
-function Vencimientos({ filas, cfg, hoy, onAbrir }) {
-  const fl = cfg.fechas;
+async function subirDocProyecto(proyecto, doc, file, onGuardar, avisar, hoy) {
+  if (!file) return;
+  try {
+    const path = `escrituracion/proyecto/${doc.id}_${Date.now()}_${nombreSeguro(file.name)}`;
+    await subirDocumentoRemote(path, file);
+    const prev = proyecto.datos.docs?.[doc.id] || {};
+    onGuardar({ ...proyecto, datos: { ...proyecto.datos, docs: { ...(proyecto.datos.docs || {}), [doc.id]: { ...prev, emision: prev.emision || isoDe(hoy), path, name: file.name } } } });
+    avisar("Documento subido");
+  } catch (e) { avisar(`No se pudo subir: ${e.message}`); }
+}
+
+function Vencimientos({ filas, cfg, hoy, onAbrir, proyecto, onGuardar, avisar }) {
+  const udocs = cfg.docs.filter((d) => !d.proy);
+  const pdocs = cfg.docs.filter((d) => d.proy).map((d) => estadoDoc(d, proyecto.datos.docs?.[d.id], cfg, hoy));
+  const bajar = async (rec) => { try { descargarBlob(await descargarDocumentoRemote(rec.path), rec.name); } catch (e) { avisar(`No se pudo descargar: ${e.message}`); } };
   return (
-    <div className="bg-white border border-[#EEF1F8] rounded-2xl shadow-card overflow-auto">
-      <table className="w-full text-sm min-w-[900px] border-collapse">
-        <thead><tr className="text-[10px] tracking-wider text-stone-500 font-bold text-left"><th className="px-3 py-2.5 border-b">UNIDAD</th><th className="px-3 border-b">CLIENTE</th>{cfg.docs.map((d) => <th key={d.id} className="px-3 border-b">{d.nom.toUpperCase()}</th>)}</tr></thead>
-        <tbody>
-          {filas.map(({ c }) => (
-            <tr key={c.clave} onClick={() => onAbrir(c.clave)} className="cursor-pointer hover:bg-[#F8FAFF]">
-              <td className="px-3 py-2.5 border-b border-[#F0F3FA] font-semibold">{c.unidad || c.clave}</td><td className="px-3 border-b border-[#F0F3FA]">{c.cliente}</td>
-              {cfg.docs.map((d) => { const e = estadoDoc(d, c.datos.docs?.[d.id], cfg, hoy); return <td key={d.id} className="px-3 border-b border-[#F0F3FA]"><Pill k={e.est}>{e.est === "pend" ? "Sin cargar" : e.venc ? (e.rest < 0 ? `Vencido ${-e.rest} d` : `${e.rest} d`) : "Cargado"}</Pill></td>; })}
-            </tr>
+    <div className="flex flex-col gap-4">
+      <Card title="DOCUMENTOS Y FECHAS DEL PROYECTO (valen para todos los clientes)">
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-2.5">
+          {cfg.fechas.map((f) => { const e = estadoFecha(f, hoy); return (
+            <div key={f.id} className="border border-[#EEF1F8] rounded-xl p-3 flex justify-between gap-2 items-start">
+              <div className="text-[13px] font-semibold text-[#13234A]">{f.nom}<div className="text-xs font-normal text-stone-400">{e.d ? fmtLarga(e.d) : "Sin fecha (se define en Configurar SLA)"}</div></div>
+              {e.d ? <Pill k={e.est}>{e.rest < 0 ? `Venció hace ${-e.rest} d` : `${e.rest} d`}</Pill> : <Pill k="pend">—</Pill>}
+            </div>); })}
+          {pdocs.map((x) => (
+            <div key={x.id} className="border border-[#EEF1F8] rounded-xl p-3">
+              <div className="flex justify-between gap-2"><div className="text-[13px] font-semibold text-[#13234A]">{x.nom}<div className="text-xs font-normal text-stone-400">{x.dias ? `Vigencia ${x.dias} d` : "Sin vencimiento"}{x.em ? ` · emitido ${fmtLarga(x.em)}` : ""}{x.venc ? ` · vence ${fmtLarga(x.venc)}` : ""}</div></div><Pill k={x.est}>{x.est === "pend" ? "Sin cargar" : x.venc ? (x.rest < 0 ? "Vencido" : `${x.rest} d`) : "Cargado"}</Pill></div>
+              <div className="flex gap-1.5 mt-2 items-center flex-wrap">
+                <input type="date" className="h-8 px-2 text-xs rounded-lg border border-[#D5DDEE]" title="Fecha de emisión" value={proyecto.datos.docs?.[x.id]?.emision || ""} onChange={(e) => onGuardar({ ...proyecto, datos: { ...proyecto.datos, docs: { ...(proyecto.datos.docs || {}), [x.id]: { ...(proyecto.datos.docs?.[x.id] || {}), emision: e.target.value } } } })} />
+                <label className="h-8 px-3 text-xs rounded-xl border border-[#1E5AA8] text-[#1E5AA8] bg-white hover:bg-[#EAF1FF] inline-flex items-center gap-1.5 cursor-pointer"><Upload size={13} /> {x.file ? "Reemplazar" : "Subir"}<input type="file" hidden onChange={(e) => subirDocProyecto(proyecto, x, e.target.files[0], onGuardar, avisar, hoy)} /></label>
+                <button disabled={!x.file} onClick={() => bajar(x.file)} className="h-8 px-3 text-xs rounded-xl border border-[#1E5AA8] text-[#1E5AA8] bg-white disabled:opacity-40 inline-flex items-center gap-1.5"><Download size={13} /> Descargar</button>
+              </div>
+              {x.file && <div className="text-[11px] text-stone-500 mt-1 truncate">{x.file.name}</div>}
+            </div>
           ))}
-          {!filas.length && <tr><td colSpan={8} className="text-center text-stone-400 py-10">Sin unidades en seguimiento</td></tr>}
-        </tbody>
-      </table>
-      {fl.length > 0 && <div className="p-4 border-t border-[#EEF1F8] text-xs text-stone-500">Fechas límite del proyecto: {fl.map((f) => { const e = estadoFecha(f, hoy); return <span key={f.id} className="mr-4"><b className="text-[#13234A]">{f.nom}</b> {e.d ? `${fmtLarga(e.d)} (${e.rest < 0 ? `venció hace ${-e.rest} d` : `en ${e.rest} d`})` : "sin fecha"}</span>; })}</div>}
+        </div>
+      </Card>
+      <div className="bg-white border border-[#EEF1F8] rounded-2xl shadow-card overflow-auto">
+        <div className="text-[11px] font-extrabold tracking-wider text-[#13234A] p-4 pb-2">DOCUMENTOS POR UNIDAD</div>
+        <table className="w-full text-sm min-w-[800px] border-collapse">
+          <thead><tr className="text-[10px] tracking-wider text-stone-500 font-bold text-left"><th className="px-3 py-2.5 border-b">UNIDAD</th><th className="px-3 border-b">CLIENTE</th>{udocs.map((d) => <th key={d.id} className="px-3 border-b">{d.nom.toUpperCase()}</th>)}</tr></thead>
+          <tbody>
+            {filas.map(({ c }) => (
+              <tr key={c.clave} onClick={() => onAbrir(c.clave)} className="cursor-pointer hover:bg-[#F8FAFF]">
+                <td className="px-3 py-2.5 border-b border-[#F0F3FA] font-semibold">{c.unidad || c.clave}</td><td className="px-3 border-b border-[#F0F3FA]">{c.cliente}</td>
+                {udocs.map((d) => { const e = estadoDoc(d, c.datos.docs?.[d.id], cfg, hoy); return <td key={d.id} className="px-3 border-b border-[#F0F3FA]"><Pill k={e.est}>{e.est === "pend" ? "Sin cargar" : e.venc ? (e.rest < 0 ? `Vencido ${-e.rest} d` : `${e.rest} d`) : "Cargado"}</Pill></td>; })}
+              </tr>
+            ))}
+            {!filas.length && <tr><td colSpan={8} className="text-center text-stone-400 py-10">Sin unidades en seguimiento</td></tr>}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
 
-function Ficha({ caso, k, cfg, hoy, onCerrar, onGuardar, avisar }) {
+function Ficha({ caso, k, cfg, hoy, proyecto, onCerrar, onGuardar, avisar }) {
   const d = caso.datos;
   useEffect(() => { const f = (e) => e.key === "Escape" && onCerrar(); window.addEventListener("keydown", f); return () => window.removeEventListener("keydown", f); }, [onCerrar]);
   const setDatos = (fn) => onGuardar({ ...caso, datos: fn(d) });
@@ -156,8 +199,8 @@ function Ficha({ caso, k, cfg, hoy, onCerrar, onGuardar, avisar }) {
     } catch (e) { avisar(`No se pudo subir: ${e.message}`); }
   }
   async function bajar(rec) { try { descargarBlob(await descargarDocumentoRemote(rec.path), rec.name); } catch (e) { avisar(`No se pudo descargar: ${e.message}`); } }
-  const docs = cfg.docs.map((doc) => estadoDoc(doc, d.docs?.[doc.id], cfg, hoy));
-  const gate = GATE.map(([t, ids]) => ({ t, ok: ids ? ids.every((i) => docs[i].est === "ok") : !!d.gateOk?.[t] }));
+  const docs = cfg.docs.map((doc) => estadoDoc(doc, (doc.proy ? proyecto.datos : d).docs?.[doc.id], cfg, hoy));
+  const gate = GATE.map(([t, ids]) => ({ t, proy: !!ids && ids.every((i) => docs[i].proy), ok: ids ? ids.every((i) => docs[i].est === "ok") : !!d.gateOk?.[t] }));
   return (
     <div className="fixed inset-0 z-[70] bg-[#F4F7FD] overflow-auto">
       <div className="sticky top-0 z-10 bg-white border-b border-[#EEF1F8] px-7 py-4 flex items-center justify-between gap-4 flex-wrap">
@@ -169,6 +212,8 @@ function Ficha({ caso, k, cfg, hoy, onCerrar, onGuardar, avisar }) {
           <Card title="DATOS DE LA UNIDAD">
             <label className="block text-xs text-stone-500">Banco con el que se aprobó
               <select className={`${ipt} mt-1 w-full`} value={caso.banco || ""} onChange={(e) => setBanco(e.target.value)}><option value="">Por definir</option>{cfg.bancos.map((b) => <option key={b}>{b}</option>)}</select></label>
+            <label className="block text-xs text-stone-500 mt-3">Modalidad de la operación
+              <select className={`${ipt} mt-1 w-full`} value={d.modalidad || "subsidio"} onChange={(e) => setDatos((x) => ({ ...x, modalidad: e.target.value }))}><option value="subsidio">Subsidio DS19 con crédito hipotecario</option><option value="hipotecario">Crédito hipotecario sin subsidio</option><option value="contado">Contado</option></select></label>
             <label className="block text-xs text-stone-500 mt-3">Inicio del proceso<input type="date" className={`${ipt} mt-1 w-full`} value={d.inicio || ""} onChange={(e) => setDatos((x) => ({ ...x, inicio: e.target.value }))} /></label>
             <label className="flex items-center gap-2 text-sm mt-3"><input type="checkbox" checked={!!d.rep} onChange={(e) => setDatos((x) => ({ ...x, rep: e.target.checked }))} /> El CBR emitió reparos (activa pasos 16 y 17)</label>
           </Card>
@@ -177,13 +222,13 @@ function Ficha({ caso, k, cfg, hoy, onCerrar, onGuardar, avisar }) {
               <div key={f.id} className="flex justify-between gap-2 text-sm py-1.5"><span>{f.nom}<div className="text-xs text-stone-400">{e.d ? fmtLarga(e.d) : "sin fecha"}{hol !== null ? ` · holgura proyectada ${hol} d` : ""}</div></span>{e.d ? <Pill k={e.est}>{e.rest < 0 ? `Venció` : `${e.rest} d`}</Pill> : <Pill k="pend">—</Pill>}</div>); })}
           </Card>
           <Card title="CONTROL PREVIO A NOTARÍA">
-            {gate.map((g) => <div key={g.t} className="flex items-center gap-2 text-sm py-1">{g.ok ? <span className="text-emerald-600">✓</span> : <span className="text-amber-600">●</span>}<span className={g.ok ? "" : "text-stone-500"}>{g.t}</span></div>)}
+            {gate.map((g) => <div key={g.t} className="flex items-center gap-2 text-sm py-1" title={g.proy ? "Se controla a nivel proyecto" : ""}>{g.ok ? <span className="text-emerald-600">✓</span> : <span className="text-amber-600">●</span>}<span className={g.ok ? "" : "text-stone-500"}>{g.t}{g.proy && <span className="ml-1 text-[10px] text-stone-400">(proyecto)</span>}</span></div>)}
           </Card>
         </div>
         <div className="flex flex-col gap-4">
-          <Card title="DOCUMENTOS Y VIGENCIA">
+          <Card title="DOCUMENTOS DE LA UNIDAD Y VIGENCIA">
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-2.5">
-              {docs.map((x) => (
+              {docs.filter((x) => !x.proy).map((x) => (
                 <div key={x.id} className="border border-[#EEF1F8] rounded-xl p-3">
                   <div className="flex justify-between gap-2"><div className="text-[13px] font-semibold text-[#13234A]">{x.nom}<div className="text-xs font-normal text-stone-400">{x.dias ? `Vigencia ${x.dias} d` : "Sin vencimiento"}{x.em ? ` · emitido ${fmtLarga(x.em)}` : ""}{x.venc ? ` · vence ${fmtLarga(x.venc)}` : ""}</div></div><Pill k={x.est}>{x.est === "pend" ? "Sin cargar" : x.venc ? (x.rest < 0 ? "Vencido" : `${x.rest} d`) : "Cargado"}</Pill></div>
                   <div className="flex gap-1.5 mt-2 items-center flex-wrap">

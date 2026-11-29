@@ -38,13 +38,15 @@ export const RESP_TIPOS = [
 
 // Documentos del control previo a notaría. dias = vigencia en días corridos (null = sin vencimiento).
 export const DOCS_BASE = [
-  { id: 0, nom: "Título de dominio vigente", paso: "Paso 17", dias: 30 },
-  { id: 1, nom: "Certificado de Gravámenes y Prohibiciones (GP)", paso: "Paso 17", dias: 30 },
+  { id: 0, nom: "Título de dominio vigente", paso: "Paso 17", dias: 30, proy: true },
+  { id: 1, nom: "Certificado de Gravámenes y Prohibiciones (GP)", paso: "Paso 17", dias: 30, proy: true },
   { id: 2, nom: "Certificado de contribuciones", paso: "Paso 18", dias: 30 },
   { id: 3, nom: "Informe de tasación", paso: "Paso 16", dias: 90 },
   { id: 4, nom: "Aprobación bancaria", paso: "Paso 12", dias: 90 },
   { id: 5, nom: "Borrador de escritura", paso: "Paso 21", dias: null },
 ];
+// Los documentos con proy:true (título de dominio y GP) son del PROYECTO: se cargan una vez, no por cliente.
+export const CLAVE_PROYECTO = "__PROYECTO__";
 export const GATE = [
   ["Tasación realizada y aceptada por el banco", [3]], ["Títulos de dominio y GP vigentes", [0, 1]], ["Contribuciones al día", [2]],
   ["Borrador revisado y validado", [5]], ["Observaciones documentales y legales resueltas", null], ["Aprobación bancaria vigente", [4]],
