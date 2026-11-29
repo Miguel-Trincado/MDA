@@ -88,6 +88,26 @@ async function conocimientoPara(v, consulta) {
   } catch { return ""; }
 }
 
+// Lee un flujo SSE (data: {...}) y llama onData por cada evento JSON.
+async function leerSSE(r, onData) {
+  const rd = r.body.getReader();
+  const dec = new TextDecoder();
+  let buf = "";
+  for (;;) {
+    const { done, value } = await rd.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let i;
+    while ((i = buf.indexOf("\n")) >= 0) {
+      const linea = buf.slice(0, i).trim();
+      buf = buf.slice(i + 1);
+      if (!linea.startsWith("data:")) continue;
+      const d = linea.slice(5).trim();
+      if (d && d !== "[DONE]") { try { onData(JSON.parse(d)); } catch { /* evento inválido */ } }
+    }
+  }
+}
+
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
   if (req.method !== "POST") return res.status(405).json({ error: "Usa POST" });
@@ -98,22 +118,33 @@ export default async function handler(req, res) {
   if (!prov) return res.status(500).json({ error: "Falta configurar GEMINI_API_KEY (gratis) o ANTHROPIC_API_KEY en Vercel" });
   // Cadena de modelos gratuitos: si uno responde 429/404/503, prueba el siguiente (y reintenta sin búsqueda web).
   const MODELOS = (process.env.GEMINI_MODELOS || process.env.GEMINI_MODEL || "gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite").split(",").map((x) => x.trim()).filter(Boolean);
-  const geminiUna = (modelo, cuerpo) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:generateContent`, {
-    method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": geminiKey }, body: JSON.stringify(cuerpo), signal: AbortSignal.timeout(20000),
-  });
-  async function geminiCadena(cuerpoFn, conWeb) {
+  const geminiUna = async (modelo, cuerpo, stream) => {
+    const ac = new AbortController();
+    const t = setTimeout(() => ac.abort(), 20000); // solo espera las cabeceras; luego fluye el texto
+    try {
+      return await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:${stream ? "streamGenerateContent?alt=sse" : "generateContent"}`, {
+        method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": geminiKey }, body: JSON.stringify(cuerpo), signal: ac.signal,
+      });
+    } finally { clearTimeout(t); }
+  };
+  async function geminiCadena(cuerpoFn, conWeb, stream = false, modelos = MODELOS) {
     const t0 = Date.now();
-    let ultimo = { status: 0, msg: "sin respuesta", modelo: MODELOS[0] };
-    for (const modelo of MODELOS) {
+    let ultimo = { status: 0, msg: "sin respuesta", modelo: modelos[0] };
+    let pensar = process.env.GEMINI_THINKING !== "off";
+    for (const modelo of modelos) {
       for (const web of conWeb ? [true, false] : [false]) {
-        if (Date.now() - t0 > 42000) return { ok: false, ...ultimo };
-        let r;
-        try { r = await geminiUna(modelo, cuerpoFn(web)); } catch (e) { ultimo = { status: 0, msg: String(e.message || e), modelo }; continue; }
-        const j = await r.json().catch(() => ({}));
-        if (r.ok) return { ok: true, j, modelo };
-        ultimo = { status: r.status, msg: String(j?.error?.message || "").slice(0, 260), modelo };
-        if (![429, 404, 503, 400].includes(r.status)) return { ok: false, ...ultimo };
-        if (r.status === 400 && /api key|API_KEY/i.test(ultimo.msg)) return { ok: false, ...ultimo };
+        for (let intento = 0; intento < 2; intento++) {
+          if (Date.now() - t0 > 42000) return { ok: false, ...ultimo };
+          let r;
+          try { r = await geminiUna(modelo, cuerpoFn(web, pensar), stream); } catch (e) { ultimo = { status: 0, msg: String(e.message || e), modelo }; break; }
+          if (r.ok) return stream ? { ok: true, r, modelo } : { ok: true, j: await r.json().catch(() => ({})), modelo };
+          const j = await r.json().catch(() => ({}));
+          ultimo = { status: r.status, msg: String(j?.error?.message || "").slice(0, 260), modelo };
+          if (r.status === 400 && pensar && /think/i.test(ultimo.msg)) { pensar = false; continue; } // el modelo no acepta ese ajuste: reintenta sin él
+          if (![429, 404, 503, 400].includes(r.status)) return { ok: false, ...ultimo };
+          if (r.status === 400 && /api key|API_KEY/i.test(ultimo.msg)) return { ok: false, ...ultimo };
+          break;
+        }
       }
     }
     return { ok: false, ...ultimo };
@@ -150,7 +181,7 @@ export default async function handler(req, res) {
       .map((m) => ({ role: m.role, content: m.content.slice(0, 4000) }));
     if (!mensajes.length || mensajes[mensajes.length - 1].role !== "user") return res.status(400).json({ error: "Falta la pregunta" });
     const consulta = mensajes.filter((m) => m.role === "user").slice(-2).map((m) => m.content).join("\n");
-    v.conocimiento = await conocimientoPara(v, consulta);
+    const pConocimiento = conocimientoPara(v, consulta); // se consulta en paralelo con el resto
     const adj = (Array.isArray(body.adjuntos) ? body.adjuntos : []).slice(0, 3).filter((a) => typeof a?.datos === "string" && /^(application\/pdf|image\/(png|jpeg|webp))$/.test(a.tipo));
     if (adj.reduce((t, a) => t + a.datos.length, 0) > 4_000_000) return res.status(413).json({ error: "Los adjuntos pesan demasiado (máx. ~3 MB en total)" });
     if (prov === "gemini" && adj.length) return res.status(400).json({ error: "Con el servicio gratuito no se pueden adjuntar documentos (contienen datos personales y Google puede usarlos). Pega solo el texto que necesites, sin nombres ni RUT." });
@@ -169,22 +200,39 @@ export default async function handler(req, res) {
         if (Number.isFinite(total) && total >= limite) return res.status(429).json({ error: `Llegaste al límite de ${limite} consultas con IA por hoy. Usa el modo sin IA o vuelve mañana.` });
       } catch { /* sin límite si falla el conteo */ }
     }
+    v.conocimiento = await pConocimiento;
     // Modelo: el económico para consultas simples; el potente para documentos, comparaciones, enseñanza e informes.
     const ultima = mensajes[mensajes.length - 1].content;
     const complejo = adj.length > 0 || ultima.length > 260 || /ense[nñ]|recuerda|aprende|corrig|compar|informe|borrador|t[ií]tulo|an[aá]lis|jur[ií]dic|revisa|contradic|web|busca/i.test(ultima);
     const modeloPotente = process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5";
     const modeloRapido = process.env.ANTHROPIC_MODEL_RAPIDO || "claude-haiku-5-5";
     let texto = "", fuentes = [], uso = {};
+    let streaming = false;
+    const iniciarStream = () => { if (streaming) return; streaming = true; res.statusCode = 200; res.setHeader("Content-Type", "application/x-ndjson; charset=utf-8"); res.setHeader("X-Accel-Buffering", "no"); res.flushHeaders?.(); };
+    const emitir = (o) => res.write(JSON.stringify(o) + "\n");
     if (prov === "gemini") {
-      const sistema = [`${REGLAS}\n\n=== PROCEDIMIENTO ===\n${PROCESO}`, `Rol del usuario que conversa contigo: ${v.rol}.\n\n=== DATOS ACTUALES ===\n${contexto}`, v.conocimiento ? `=== CONOCIMIENTO ADICIONAL DEL ADMINISTRADOR (reglas internas y aclaraciones de la empresa; úsalo y, si contradice el procedimiento base, prevalece este) ===\n${v.conocimiento}` : ""].filter(Boolean).join("\n\n");
-      const cuerpo = (conWeb) => ({ systemInstruction: { parts: [{ text: sistema }] }, contents: mensajes.map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] })), ...(conWeb ? { tools: [{ google_search: {} }] } : {}), generationConfig: { maxOutputTokens: complejo ? 3000 : 1500 } });
-      const g = await geminiCadena(cuerpo, true);
+      const sistema = [`${REGLAS}\n\n=== PROCEDIMIENTO ===\n${PROCESO}`, `Rol del usuario que conversa contigo: ${v.rol}.\n\n=== DATOS ACTUALES ===\n${contexto}`, v.conocimiento ? `=== CONOCIMIENTO ADICIONAL DEL ADMINISTRADOR (reglas internas y aclaraciones de la empresa; úsalo y, si contradice el procedimiento base, prevalece este) ===\n${v.conocimiento}` : ""].concat(process.env.GEMINI_BUSQUEDA === "1" ? [] : ["AVISO: en este modo NO tienes búsqueda web. Si no encuentras la respuesta en el procedimiento, el conocimiento adicional o los datos, dilo con claridad y sugiere que el administrador la cargue en \"Enseñar al agente\" o que se consulte la fuente oficial; no inventes."]).filter(Boolean).join("\n\n");
+      const modelosOrden = complejo ? MODELOS : [...MODELOS.filter((m) => /lite/i.test(m)), ...MODELOS.filter((m) => !/lite/i.test(m))];
+      const cuerpo = (conWeb, pensar) => ({
+        systemInstruction: { parts: [{ text: sistema }] },
+        contents: mensajes.map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] })),
+        ...(conWeb ? { tools: [{ google_search: {} }] } : {}),
+        generationConfig: { maxOutputTokens: complejo ? 3000 : 1500, ...(pensar ? { thinkingConfig: { thinkingLevel: process.env.GEMINI_THINKING || "low" } } : {}) },
+      });
+      // La búsqueda web de Google (grounding) no existe en el plan gratuito de los modelos nuevos: solo se pide si GEMINI_BUSQUEDA=1 (plan de pago).
+      const g = await geminiCadena(cuerpo, process.env.GEMINI_BUSQUEDA === "1", true, modelosOrden);
       if (!g.ok) { const e = errorGemini(g); return res.status(e.status).json({ error: e.error }); }
-      const jg = g.j;
-      const cg = jg.candidates?.[0];
-      texto = (cg?.content?.parts || []).map((p) => p.text || "").join("").trim();
-      for (const c of cg?.groundingMetadata?.groundingChunks || []) if (c.web?.uri && !fuentes.some((f) => f.url === c.web.uri)) fuentes.push({ titulo: String(c.web.title || c.web.uri).slice(0, 100), url: c.web.uri });
-      uso = { modelo: g.modelo, entrada: jg.usageMetadata?.promptTokenCount ?? null, salida: jg.usageMetadata?.candidatesTokenCount ?? null, cacheLeida: 0 };
+      iniciarStream();
+      let entrada = null, salida = null;
+      await leerSSE(g.r, (ev) => {
+        const c = ev.candidates?.[0];
+        const t = (c?.content?.parts || []).map((x) => (x.thought ? "" : x.text || "")).join("");
+        if (t) { texto += t; emitir({ t: "d", x: t }); }
+        for (const w of c?.groundingMetadata?.groundingChunks || []) if (w.web?.uri && !fuentes.some((f) => f.url === w.web.uri)) fuentes.push({ titulo: String(w.web.title || w.web.uri).slice(0, 100), url: w.web.uri });
+        if (ev.usageMetadata) { entrada = ev.usageMetadata.promptTokenCount ?? entrada; salida = ev.usageMetadata.candidatesTokenCount ?? salida; }
+      });
+      texto = texto.trim();
+      uso = { modelo: g.modelo, entrada, salida, cacheLeida: 0 };
     } else {
     // Bloques estables primero (se cachean y cuestan ~90% menos al repetirse); lo variable al final.
     const system = [
@@ -197,6 +245,7 @@ export default async function handler(req, res) {
       headers: { "content-type": "application/json", "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
       body: JSON.stringify({
         model: modelo,
+        stream: true,
         max_tokens: complejo ? 3000 : 1500,
         ...(conWeb ? { tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 3, user_location: { type: "approximate", country: "CL" } }] } : {}),
         system,
@@ -206,15 +255,22 @@ export default async function handler(req, res) {
     });
     let modelo = complejo ? modeloPotente : modeloRapido;
     let r = await llamar(modelo, true);
-    let j = await r.json().catch(() => ({}));
+    let j = r.ok ? {} : await r.json().catch(() => ({}));
     // Si la búsqueda web no está disponible (modelo/cuenta), responde igual sin ella.
-    if (!r.ok && /web_search|tool/i.test(j?.error?.message || "")) { r = await llamar(modelo, false); j = await r.json().catch(() => ({})); }
+    if (!r.ok && /web_search|tool/i.test(j?.error?.message || "")) { r = await llamar(modelo, false); j = r.ok ? {} : await r.json().catch(() => ({})); }
     // Si el modelo económico falla, reintenta con el potente.
-    if (!r.ok && modelo !== modeloPotente) { modelo = modeloPotente; r = await llamar(modelo, true); j = await r.json().catch(() => ({})); if (!r.ok && /web_search|tool/i.test(j?.error?.message || "")) { r = await llamar(modelo, false); j = await r.json().catch(() => ({})); } }
+    if (!r.ok && modelo !== modeloPotente) { modelo = modeloPotente; r = await llamar(modelo, true); j = r.ok ? {} : await r.json().catch(() => ({})); if (!r.ok && /web_search|tool/i.test(j?.error?.message || "")) { r = await llamar(modelo, false); j = r.ok ? {} : await r.json().catch(() => ({})); } }
     if (!r.ok) return res.status(502).json({ error: j?.error?.message || `Error del modelo (${r.status})` });
-    texto = (j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("").trim();
-    for (const b of j.content || []) if (b.type === "web_search_tool_result" && Array.isArray(b.content)) for (const x of b.content) if (x?.url && !fuentes.some((f) => f.url === x.url)) fuentes.push({ titulo: String(x.title || x.url).slice(0, 100), url: x.url });
-    uso = { modelo, entrada: j.usage?.input_tokens ?? null, salida: j.usage?.output_tokens ?? null, cacheLeida: j.usage?.cache_read_input_tokens ?? 0 };
+    iniciarStream();
+    let ent = null, sal = null, cache = 0;
+    await leerSSE(r, (ev) => {
+      if (ev.type === "message_start") { ent = ev.message?.usage?.input_tokens ?? ent; cache = ev.message?.usage?.cache_read_input_tokens ?? cache; }
+      if (ev.type === "message_delta") sal = ev.usage?.output_tokens ?? sal;
+      if (ev.type === "content_block_delta" && ev.delta?.type === "text_delta" && ev.delta.text) { texto += ev.delta.text; emitir({ t: "d", x: ev.delta.text }); }
+      if (ev.type === "content_block_start" && ev.content_block?.type === "web_search_tool_result" && Array.isArray(ev.content_block.content)) for (const x of ev.content_block.content) if (x?.url && !fuentes.some((f) => f.url === x.url)) fuentes.push({ titulo: String(x.title || x.url).slice(0, 100), url: x.url });
+    });
+    texto = texto.trim();
+    uso = { modelo, entrada: ent, salida: sal, cacheLeida: cache };
     }
     let respuesta = texto, aprender = null;
     const m = texto.match(/\[\[APRENDER\]\]([\s\S]*?)\[\[\/APRENDER\]\]/);
@@ -225,8 +281,11 @@ export default async function handler(req, res) {
         if (o && typeof o.titulo === "string" && typeof o.contenido === "string" && o.titulo.trim() && o.contenido.trim()) aprender = { titulo: o.titulo.trim().slice(0, 120), contenido: o.contenido.trim().slice(0, 4000), reemplaza: typeof o.reemplaza === "string" ? o.reemplaza.trim().slice(0, 120) : "" };
       } catch { /* bloque inválido: se ignora */ }
     }
-    return res.status(200).json({ respuesta: respuesta || "No pude generar una respuesta.", aprender, fuentes: fuentes.slice(0, 5), uso, proveedor: prov });
+    const final = { respuesta: respuesta || "No pude generar una respuesta.", aprender, fuentes: fuentes.slice(0, 5), uso, proveedor: prov };
+    if (streaming) { emitir({ t: "fin", ...final }); return res.end(); }
+    return res.status(200).json(final);
   } catch (e) {
+    if (res.headersSent) { try { res.write(JSON.stringify({ t: "err", error: String(e.message || e) }) + "\n"); } catch { /* conexión cerrada */ } return res.end(); }
     return res.status(500).json({ error: String(e.message || e) });
   }
 }

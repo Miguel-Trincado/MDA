@@ -47,8 +47,18 @@ export function pendientes({ filas, cfg, hoy, proyecto, ejecutivo }) {
   return { suyos: suyos.sort(ord), terceros: terceros.sort(ord), proyecto: proy.sort(ord) };
 }
 
+const MAX_UNIDADES = 60;
+const nrm = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+function unidadesParaContexto(enAlcance, pregunta) {
+  const q = nrm(pregunta);
+  const orden = { bad: 0, warn: 1, ok: 2, done: 3 };
+  const foco = q ? enAlcance.filter(({ c }) => (c.unidad && q.includes(nrm(c.unidad))) || (c.cliente && c.cliente.length > 3 && q.includes(nrm(c.cliente)))) : [];
+  const resto = [...enAlcance].sort((a, b) => (orden[a.k.estado] ?? 2) - (orden[b.k.estado] ?? 2)).filter((x) => !foco.includes(x));
+  return [...foco, ...resto].slice(0, MAX_UNIDADES);
+}
+
 // Texto compacto con los datos que el agente puede usar (ya filtrado para el usuario).
-export function contextoAgente({ filas, cfg, hoy, proyecto, ejecutivo, usuario }) {
+export function contextoAgente({ filas, cfg, hoy, proyecto, ejecutivo, usuario, pregunta = "" }) {
   const p = pendientes({ filas, cfg, hoy, proyecto, ejecutivo });
   const L = [];
   L.push(`Fecha de hoy: ${fmtLarga(hoy)}. Usuario: ${usuario}. Alcance: ${ejecutivo ? `unidades del ejecutivo ${ejecutivo}` : "todas las unidades del proyecto"}.`);
@@ -59,11 +69,11 @@ export function contextoAgente({ filas, cfg, hoy, proyecto, ejecutivo, usuario }
   const cuenta = (e) => enAlcance.filter((f) => f.k.estado === e).length;
   L.push(`Unidades en seguimiento: ${enAlcance.length} (en plazo ${cuenta("ok")}, por vencer ${cuenta("warn")}, vencidas ${cuenta("bad")}, terminadas ${cuenta("done")}).`);
   const fmt = (x) => `- [${x.sev === "bad" ? "VENCIDO" : x.sev === "warn" ? "POR VENCER" : x.sev === "pend" ? "PENDIENTE" : "EN PLAZO"}] Unidad ${x.unidad} · ${x.cliente} · ej. ${x.ejecutivo} · ${x.texto} · ${x.detalle} · responsable ${x.quien}`;
-  L.push("\nLE TOCA AL EJECUTIVO (responsable MDA / documentos):\n" + (p.suyos.slice(0, 120).map(fmt).join("\n") || "(nada)"));
-  L.push("\nEN ESPERA DE TERCEROS (banco, cliente, notaría, CBR, etc.):\n" + (p.terceros.slice(0, 120).map(fmt).join("\n") || "(nada)"));
+  L.push("\nLE TOCA AL EJECUTIVO (responsable MDA / documentos):\n" + (p.suyos.slice(0, 50).map(fmt).join("\n") || "(nada)"));
+  L.push("\nEN ESPERA DE TERCEROS (banco, cliente, notaría, CBR, etc.):\n" + (p.terceros.slice(0, 50).map(fmt).join("\n") || "(nada)"));
   L.push("\nPROYECTO (aplica a todos):\n" + (p.proyecto.map((x) => `- [${x.sev}] ${x.texto} ${x.detalle}`).join("\n") || "(sin alertas)"));
   L.push("\nFechas límite del proyecto: " + cfg.fechas.map((f) => `${f.nom}: ${f.f || "sin fecha"}`).join("; "));
-  L.push("\nUNIDADES (una línea por unidad; para informes y consultas puntuales):\n" + enAlcance.slice(0, 150).map(({ c, k }) => {
+  L.push(`\nUNIDADES (una línea por unidad; se muestran ${Math.min(enAlcance.length, MAX_UNIDADES)} de ${enAlcance.length}, priorizando vencidas, por vencer y las que menciona la pregunta; si piden otra, que indiquen su código de unidad):\n` + unidadesParaContexto(enAlcance, pregunta).map(({ c, k }) => {
     const hechos = k.pasos.filter((x) => x.fin).map((x) => `${ETAPAS[x.s.e][0]}.${x.s.n}:${fmtCorta(x.fin)}`).join(",");
     const docs = cfg.docs.filter((d) => !d.proy).map((d) => { const e = estadoDoc(d, c.datos.docs?.[d.id], cfg, hoy); return `${d.nom}=${e.est === "pend" ? "sin cargar" : e.venc ? (e.rest < 0 ? "vencido" : `vigente ${e.rest}d`) : "cargado"}`; }).join("; ");
     return `- ${c.unidad || c.clave} · ${c.cliente} · RUT ${c.rut || "—"} · ej. ${c.ejecutivo || "—"} · banco ${c.banco || "por definir"} · modalidad ${({ hipotecario: "crédito hipotecario sin subsidio", contado: "contado" })[c.datos.modalidad] || "subsidio DS19 con crédito hipotecario"} · ${k.estado === "done" ? "TERMINADA" : `etapa ${ETAPAS[k.etapa][0]}, paso actual ${k.actual.n} ${k.actual.nom} (${k.dias}/${k.sla} d, ${k.estado})`} · inicio ${c.datos.inicio || "—"} · reparos CBR ${c.datos.rep ? "sí" : "no"} · pasos terminados [${hechos}] · docs ${docs}`;

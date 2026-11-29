@@ -90,11 +90,38 @@ export default function AgenteEscrituracion({ esAdmin, avisar, filas, cfg, hoy, 
       const r = await fetch("/api/agente-escrituracion", {
         method: "POST",
         headers: { "content-type": "application/json", Authorization: `Bearer ${s?.session?.access_token || ""}` },
-        body: JSON.stringify({ adjuntos: adj, mensajes: hist.map((m) => ({ role: m.role, content: anonimo.anon(m.content) })), contexto: anonimo.anon(contextoAgente({ filas, cfg, hoy, proyecto, ejecutivo: alcance, usuario })) }),
+        body: JSON.stringify({ adjuntos: adj, mensajes: hist.map((m) => ({ role: m.role, content: anonimo.anon(m.content) })), contexto: anonimo.anon(contextoAgente({ filas, cfg, hoy, proyecto, ejecutivo: alcance, usuario, pregunta: q })) }),
       });
-      const j = await r.json().catch(() => ({}));
-      if (r.ok) crearBitacoraAgente({ tipo: "consulta", pregunta: q, respuesta: j.respuesta, detalle: [j.uso ? `Modelo ${j.uso.modelo}: ${j.uso.entrada ?? "?"} tokens entrada (${j.uso.cacheLeida} de caché), ${j.uso.salida ?? "?"} salida` : "", adj.length ? `Adjuntos: ${adj.map((a) => a.nombre).join(", ")}` : "", j.fuentes?.length ? `Fuentes web: ${j.fuentes.map((f) => f.url).join(" ")}` : "", j.aprender ? `Propone aprender: ${j.aprender.titulo}` : ""].filter(Boolean).join(" | ") || null }).catch(() => {});
-      setMsgs([...hist, { role: "assistant", content: r.ok ? anonimo.real(j.respuesta) : `⚠️ ${j.error || "No se pudo consultar al agente."}`, error: !r.ok, aprender: r.ok ? j.aprender : null, fuentes: r.ok ? j.fuentes : null, pregunta: q }]);
+      const ct = r.headers.get("content-type") || "";
+      if (r.ok && ct.includes("ndjson")) {
+        // Respuesta en vivo: el texto aparece mientras la IA lo escribe.
+        const idx = hist.length;
+        setMsgs([...hist, { role: "assistant", content: "", streaming: true, pregunta: q }]);
+        let acum = "", fin = null, err = "";
+        const mostrar = () => setMsgs((l) => l.map((m, k) => (k === idx ? { ...m, content: anonimo.real(acum.split("[[APRENDER]]")[0]).trimStart() } : m)));
+        const rd = r.body.getReader(); const dec = new TextDecoder(); let buf = "";
+        for (;;) {
+          const { done, value } = await rd.read();
+          if (done) break;
+          buf += dec.decode(value, { stream: true });
+          let i;
+          while ((i = buf.indexOf("\n")) >= 0) {
+            const linea = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+            if (!linea) continue;
+            try { const ev = JSON.parse(linea); if (ev.t === "d") { acum += ev.x; mostrar(); } else if (ev.t === "fin") fin = ev; else if (ev.t === "err") err = ev.error; } catch { /* línea incompleta */ }
+          }
+        }
+        if (fin) {
+          crearBitacoraAgente({ tipo: "consulta", pregunta: q, respuesta: fin.respuesta, detalle: [fin.uso ? `Modelo ${fin.uso.modelo}: ${fin.uso.entrada ?? "?"} tokens entrada, ${fin.uso.salida ?? "?"} salida` : "", adj.length ? `Adjuntos: ${adj.map((a) => a.nombre).join(", ")}` : "", fin.aprender ? `Propone aprender: ${fin.aprender.titulo}` : ""].filter(Boolean).join(" | ") || null }).catch(() => {});
+          setMsgs((l) => l.map((m, k) => (k === idx ? { ...m, content: anonimo.real(fin.respuesta), streaming: false, aprender: fin.aprender, fuentes: fin.fuentes } : m)));
+        } else {
+          setMsgs((l) => l.map((m, k) => (k === idx ? { ...m, content: `${m.content ? m.content + "\n\n" : ""}⚠️ ${err || "La respuesta se cortó. Intenta de nuevo."}`, error: true, streaming: false } : m)));
+        }
+      } else {
+        const j = await r.json().catch(() => ({}));
+        if (r.ok) crearBitacoraAgente({ tipo: "consulta", pregunta: q, respuesta: j.respuesta, detalle: [j.uso ? `Modelo ${j.uso.modelo}: ${j.uso.entrada ?? "?"} tokens entrada (${j.uso.cacheLeida} de caché), ${j.uso.salida ?? "?"} salida` : "", adj.length ? `Adjuntos: ${adj.map((a) => a.nombre).join(", ")}` : "", j.fuentes?.length ? `Fuentes web: ${j.fuentes.map((f) => f.url).join(" ")}` : "", j.aprender ? `Propone aprender: ${j.aprender.titulo}` : ""].filter(Boolean).join(" | ") || null }).catch(() => {});
+        setMsgs([...hist, { role: "assistant", content: r.ok ? anonimo.real(j.respuesta) : `⚠️ ${j.error || "No se pudo consultar al agente."}`, error: !r.ok, aprender: r.ok ? j.aprender : null, fuentes: r.ok ? j.fuentes : null, pregunta: q }]);
+      }
     } catch (e) {
       setMsgs([...hist, { role: "assistant", content: `⚠️ ${e.message}`, error: true }]);
     }
@@ -160,7 +187,7 @@ export default function AgenteEscrituracion({ esAdmin, avisar, filas, cfg, hoy, 
                 </div>)}
               {m.fuentes?.length > 0 && <div className="mt-1 text-[11px] text-stone-500">Fuentes web: {m.fuentes.map((f, k) => <a key={k} href={f.url} target="_blank" rel="noreferrer" className="underline mr-2">{f.titulo}</a>)}</div>}
               {m.aprendido && <div className="mt-1 text-[11.5px] text-emerald-700">{m.aprendido}</div>}
-              {m.role === "assistant" && !m.error && !m.local && (
+              {m.role === "assistant" && !m.error && !m.local && !m.streaming && (
                 <div className="mt-1 flex items-center gap-1.5 text-stone-400">
                   {m.enviado ? <span className="text-[11px]">{m.valor === 1 ? "👍 Gracias" : "👎 Gracias por avisar"}</span> : (<>
                     <button title="Útil" onClick={() => valorar(i, 1)} className="p-1 hover:text-emerald-600"><ThumbsUp size={14} /></button>
@@ -172,7 +199,7 @@ export default function AgenteEscrituracion({ esAdmin, avisar, filas, cfg, hoy, 
                 </div>)}
             </div>
           ))}
-          {cargando && <div className="self-start bg-[#F4F7FD] text-stone-500 text-sm px-3.5 py-2.5 rounded-2xl">Pensando…</div>}
+          {cargando && !msgs.some((m) => m.streaming) && <div className="self-start bg-[#F4F7FD] text-stone-500 text-sm px-3.5 py-2.5 rounded-2xl">Pensando…</div>}
           <div ref={fin} />
         </div>
         {adjuntos.length > 0 && <div className="flex gap-1.5 flex-wrap mt-2">{adjuntos.map((a, i) => <span key={i} className="text-xs px-2.5 py-1 rounded-full bg-[#EAF1FF] text-[#1E5AA8] inline-flex items-center gap-1">📎 {a.nombre}<button type="button" onClick={() => setAdjuntos(adjuntos.filter((_, j) => j !== i))}><X size={12} /></button></span>)}</div>}
