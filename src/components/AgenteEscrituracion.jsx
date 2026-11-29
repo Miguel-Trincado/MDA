@@ -3,6 +3,7 @@ import { Send, Sparkles, ThumbsUp, ThumbsDown, Paperclip, X } from "lucide-react
 import { guardarConocimientoAgente, crearPropuestaAgente, fetchConocimientoAgente, crearBitacoraAgente, descargarDocumentoRemote } from "../lib/db";
 import { supabase } from "../supabaseClient";
 import { pendientes, contextoAgente } from "../lib/agenteEscrituracion";
+import AgenteLibre from "./AgenteLibre";
 
 const COL = { bad: "bg-rose-50 text-rose-600", warn: "bg-amber-50 text-amber-700", pend: "bg-stone-100 text-stone-500", ok: "bg-emerald-50 text-emerald-700" };
 const TXT = { bad: "Vencido", warn: "Por vencer", pend: "Pendiente", ok: "En plazo" };
@@ -21,7 +22,7 @@ function Item({ x }) {
   );
 }
 
-export default function AgenteEscrituracion({ esAdmin, avisar, filas, cfg, hoy, proyecto, esGestor, miEjecutivo, usuario, onAbrir }) {
+export default function AgenteEscrituracion({ esAdmin, avisar, filas, cfg, hoy, proyecto, esGestor, miEjecutivo, usuario, onAbrir, soloPanel = false }) {
   const ejecutivos = useMemo(() => [...new Set(filas.map((f) => f.c.ejecutivo).filter(Boolean))].sort(), [filas]);
   const [ej, setEj] = useState(esGestor ? "" : miEjecutivo || "");
   const alcance = esGestor ? ej : miEjecutivo || "";
@@ -30,6 +31,7 @@ export default function AgenteEscrituracion({ esAdmin, avisar, filas, cfg, hoy, 
   const [txt, setTxt] = useState("");
   const [cargando, setCargando] = useState(false);
   const [adjuntos, setAdjuntos] = useState([]);
+  const [verIA, setVerIA] = useState(false);
   const unidadesDoc = useMemo(() => filas.filter(({ c }) => [...Object.values(c.datos.docs || {})].some((x) => x?.path)), [filas]);
   async function adjuntarGuardados(clave) {
     if (!clave) return;
@@ -107,8 +109,8 @@ export default function AgenteEscrituracion({ esAdmin, avisar, filas, cfg, hoy, 
   const T = ({ children }) => <div className="text-[11px] font-extrabold tracking-wider text-[#13234A] mb-1 mt-3 first:mt-0">{children}</div>;
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-      <div className="bg-white border border-[#EEF1F8] rounded-2xl p-4 shadow-card">
+    <div className={soloPanel ? "" : "grid grid-cols-1 lg:grid-cols-2 gap-4 items-start"}>
+      {!soloPanel && <div className="bg-white border border-[#EEF1F8] rounded-2xl p-4 shadow-card">
         <div className="flex items-center justify-between gap-2 mb-2">
           <div className="text-[11px] font-extrabold tracking-wider text-[#13234A]">PENDIENTES {alcance ? `DE ${alcance.toUpperCase()}` : "DE TODOS"}</div>
           {esGestor && <select className="h-9 px-2 rounded-lg border border-[#D5DDEE] text-sm bg-white" value={ej} onChange={(e) => setEj(e.target.value)}><option value="">Todos los ejecutivos</option>{ejecutivos.map((e) => <option key={e}>{e}</option>)}</select>}
@@ -118,13 +120,13 @@ export default function AgenteEscrituracion({ esAdmin, avisar, filas, cfg, hoy, 
           <T>EN ESPERA DE TERCEROS ({p.terceros.length})</T>{lista(p.terceros, "Nada en espera de terceros.")}
           <T>PROYECTO ({p.proyecto.length})</T>{lista(p.proyecto, "Sin alertas del proyecto.")}
         </div>
-      </div>
-      <div className="bg-white border border-[#EEF1F8] rounded-2xl p-4 shadow-card">
+      </div>}
+      <div className={soloPanel ? "p-3" : "bg-white border border-[#EEF1F8] rounded-2xl p-4 shadow-card"}>
         <div className="flex items-center justify-between mb-3"><div className="flex items-center gap-2 text-[11px] font-extrabold tracking-wider text-[#13234A]"><Sparkles size={14} className="text-[#1E5AA8]" /> {verIA && cfg.ia ? "CHAT CON IA" : "AGENTE · MODO SIN IA (GRATIS)"}</div>
           {cfg.ia && <button onClick={() => setVerIA(!verIA)} className="text-xs px-3 h-8 rounded-xl border border-[#1E5AA8] text-[#1E5AA8] bg-white hover:bg-[#EAF1FF]">{verIA ? "Volver al modo sin IA" : "Usar chat con IA (consume saldo)"}</button>}</div>
         {!(verIA && cfg.ia) && <AgenteLibre filas={filas} cfg={cfg} hoy={hoy} proyecto={proyecto} onAbrir={onAbrir} />}
         {verIA && cfg.ia && (
-      <div className="flex flex-col h-[640px]">
+      <div className={`flex flex-col ${soloPanel ? "h-[430px]" : "h-[640px]"}`}>
         
         <div className="flex-1 overflow-auto pr-1 flex flex-col gap-2.5">
           {!msgs.length && (
