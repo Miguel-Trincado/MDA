@@ -150,9 +150,9 @@ export default function AgendaSalaView({ esAdmin, esJefe, ejecutivas = [], miEje
       ) : (
         <div className="flex flex-col gap-4">
           <div className="flex items-center gap-2 flex-wrap">
-            <button className="w-9 h-9 rounded-lg border border-[#D5DDEE] bg-white inline-flex items-center justify-center hover:bg-[#F6F8FC]" onClick={() => setDia(sumaDias(dia, -1))}><ChevronLeft size={16} /></button>
+            <button className="w-9 h-9 rounded-lg border border-[#D5DDEE] bg-white inline-flex items-center justify-center hover:bg-[#F6F8FC]" title="Semana anterior" onClick={() => setDia(sumaDias(dia, -7))}><ChevronLeft size={16} /></button>
             <div className="font-display text-xl text-[#13234A] min-w-[250px] text-center capitalize">{nombreDia(dia)}</div>
-            <button className="w-9 h-9 rounded-lg border border-[#D5DDEE] bg-white inline-flex items-center justify-center hover:bg-[#F6F8FC]" onClick={() => setDia(sumaDias(dia, 1))}><ChevronRight size={16} /></button>
+            <button className="w-9 h-9 rounded-lg border border-[#D5DDEE] bg-white inline-flex items-center justify-center hover:bg-[#F6F8FC]" title="Semana siguiente" onClick={() => setDia(sumaDias(dia, 7))}><ChevronRight size={16} /></button>
             <button className="h-9 px-3 text-sm rounded-lg border border-[#1E5AA8] text-[#1E5AA8] bg-white hover:bg-[#EAF1FF]" onClick={() => setDia(hoy)}>Hoy</button>
             <input type="date" className={inp} value={dia} onChange={(e) => e.target.value && setDia(e.target.value)} />
           </div>
