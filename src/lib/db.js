@@ -1100,9 +1100,10 @@ export async function fetchBitacoraAgente() {
 }
 
 // ---------- Agenda sala piloto (migración v211) ----------
-export async function fetchAgendaSala(desde) {
+export async function fetchAgendaSala(desde, hasta) {
   let q = supabase.from("agenda_sala_piloto").select("*").order("fecha", { ascending: true }).order("hora", { ascending: true });
   if (desde) q = q.gte("fecha", desde);
+  if (hasta) q = q.lte("fecha", hasta);
   const { data, error } = await q;
   if (error) throw error;
   return (data || []).map(rowToObj);

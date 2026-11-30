@@ -1,6 +1,5 @@
 // Utilidades de la Agenda sala piloto (funciones puras).
 export const ESTADOS = ["Agendada", "Confirmada", "Asistió", "No llegó", "Reprogramada"];
-export const TIPOLOGIAS_DEFECTO = ["1D1B", "2D1B", "2D2B", "3D2B"];
 
 // Grilla de bloques de 30 min que se pueden habilitar (el panel de horarios elige cuáles están abiertos).
 export const SLOTS = (() => { const a = []; for (let h = 8; h <= 20; h++) { a.push(`${String(h).padStart(2, "0")}:00`); if (h < 20) a.push(`${String(h).padStart(2, "0")}:30`); } return a; })();
@@ -8,7 +7,8 @@ export const rango = (desde, hasta) => SLOTS.filter((x) => x >= desde && x <= ha
 export const DIAS_SEMANA = [[1, "Lunes"], [2, "Martes"], [3, "Miércoles"], [4, "Jueves"], [5, "Viernes"], [6, "Sábado"], [0, "Domingo"]];
 
 // Configuración de horarios: bloques abiertos por día de la semana (0=domingo) y excepciones por fecha
-// (una fecha con lista vacía = sala cerrada ese día).
+// (una fecha con lista vacía = sala cerrada ese día). Además, `semanas` guarda horarios solo para una semana
+// (clave = lunes ISO, valor = los 7 días). Prioridad: excepción por fecha > semana específica > horario habitual.
 export const CONFIG_DEFECTO = {
   capacidad: 2,
   semana: { 1: rango("10:00", "18:00"), 2: rango("10:00", "18:00"), 3: rango("10:00", "18:00"), 4: rango("10:00", "18:00"), 5: rango("10:00", "18:00"), 6: rango("10:00", "14:00"), 0: [] },
@@ -16,7 +16,7 @@ export const CONFIG_DEFECTO = {
 };
 export function cfgAgenda(c) {
   const cap = Math.round(Number(c?.capacidad));
-  return { capacidad: cap > 0 ? cap : CONFIG_DEFECTO.capacidad, semana: { ...CONFIG_DEFECTO.semana, ...(c?.semana || {}) }, excepciones: { ...(c?.excepciones || {}) } };
+  return { capacidad: cap > 0 ? cap : CONFIG_DEFECTO.capacidad, semana: { ...CONFIG_DEFECTO.semana, ...(c?.semana || {}) }, semanas: { ...(c?.semanas || {}) }, excepciones: { ...(c?.excepciones || {}) } };
 }
 const pad = (n) => String(n).padStart(2, "0");
 export const isoDe = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -44,5 +44,8 @@ export function textoAgenda(fecha, lista) {
 export function slotsDelDia(cfg, fecha) {
   const ex = cfg.excepciones[fecha];
   if (Array.isArray(ex)) return [...ex].sort();
-  return [...(cfg.semana[deIso(fecha).getDay()] || [])].sort();
+  const dow = deIso(fecha).getDay();
+  const sem = cfg.semanas?.[lunesDe(fecha)];
+  if (sem && Array.isArray(sem[dow])) return [...sem[dow]].sort();
+  return [...(cfg.semana[dow] || [])].sort();
 }

@@ -153,6 +153,9 @@ function AppInner() {
   // Nombres de ejecutivo disponibles para vincular usuarios: los que ya
   // aparecen en la columna Ejecutivo del Aval + la lista fija del sistema,
   // sin duplicar por tildes/mayúsculas (se prefiere la grafía del Aval).
+  // Tipologías de departamentos del proyecto (las mismas que usa el Simulador).
+  const tipologiasProyecto = useMemo(() => [...new Set(Object.values(db.listaPrecios || {}).filter((u) => u.tipo === "Departamento" && u.tipologia).map((u) => u.tipologia))].sort((a, b) => a.localeCompare(b, "es", { numeric: true })), [db.listaPrecios]);
+
   const nombresEjecutivos = useMemo(() => {
     const mapa = new Map();
     Object.values(db.gestion || {}).forEach((g) => {
@@ -447,7 +450,7 @@ function AppInner() {
         {view === "nominacion" && menus.nominacion && <NominacionView db={db} esAdmin={esAdmin} onIrEscrituracion={() => setView("escrituracion")} />}
         {view === "escrituracion" && menus.escrituracion && <EscrituracionView db={db} dbCrm={dbParaVista} menus={menus} esAdmin={esAdmin} esGestor={esAdmin || esJefe} miEjecutivo={miEjecutivo} usuario={authSession?.user?.email || ""} abrirClave={abrirClave} onAbierto={() => setAbrirClave("")} />}
         {view === "recaudacion" && menus.recaudacion && <RecaudacionView />}
-        {view === "agenda" && menus.agenda && <AgendaSalaView esAdmin={esAdmin} esJefe={esJefe} ejecutivas={nombresEjecutivos} miEjecutivo={miEjecutivo} />}
+        {view === "agenda" && menus.agenda && <AgendaSalaView esAdmin={esAdmin} esJefe={esJefe} ejecutivas={nombresEjecutivos} miEjecutivo={miEjecutivo} tipologiasProyecto={tipologiasProyecto} />}
         {view === "jefa" && menus.jefa && (
           <JefaView
             db={db}

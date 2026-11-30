@@ -1,21 +1,26 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Plus, Copy, ChevronLeft, ChevronRight, Search, Clock, CalendarDays, Save, X } from "lucide-react";
+import { Plus, Copy, ChevronLeft, ChevronRight, Search, Clock, CalendarDays, Save, X, Download, FileSpreadsheet, FileText } from "lucide-react";
 import { PageHeader, PAGE_CLASS } from "./Shared";
 import { hoyChile } from "../lib/cuotas";
 import { fetchAgendaSala, guardarVisitaAgendaRemote, eliminarVisitaAgendaRemote, fetchAgendaConfig, guardarAgendaConfigRemote } from "../lib/db";
 import {
-  ESTADOS, TIPOLOGIAS_DEFECTO, SLOTS, DIAS_SEMANA, rango, cfgAgenda, slotsDelDia, sumaDias, lunesDe, deIso, nombreDia,
+  ESTADOS, SLOTS, DIAS_SEMANA, rango, cfgAgenda, slotsDelDia, sumaDias, lunesDe, deIso, nombreDia,
   limpiaRut, formatoRut, rutValido, ordenar, ocupados, textoAgenda,
 } from "../lib/agendaSala";
 
 const COLOR_ESTADO = { Agendada: "bg-[#EAF1FF] text-[#1E5AA8]", Confirmada: "bg-emerald-50 text-emerald-700", "Asistió": "bg-emerald-100 text-emerald-800", Reprogramada: "bg-amber-50 text-amber-700", "No llegó": "bg-rose-50 text-rose-700" };
+const dmy = (iso) => iso.split("-").reverse().join("-");
+const rangoTxt = (dia, periodo) => {
+  if (periodo === "mes") { const [y, m] = dia.split("-").map(Number); return new Date(y, m - 1, 1).toLocaleDateString("es-CL", { month: "long", year: "numeric" }); }
+  const d = lunesDe(dia); return `${dmy(d)} al ${dmy(sumaDias(d, 6))}`;
+};
 const inp = "h-9 px-2.5 text-sm rounded-lg border border-[#D5DDEE] bg-white outline-none focus:border-[#1E5AA8]";
 const Th = ({ children }) => <th className="text-left text-[11px] font-semibold text-stone-500 uppercase tracking-wide px-2 py-2 border-b border-[#EEF1F8] whitespace-nowrap">{children}</th>;
 const Card = ({ children, className = "" }) => <div className={`bg-white border border-[#EEF1F8] rounded-2xl shadow-card p-4 ${className}`}>{children}</div>;
 const Err = ({ t }) => <div className="text-xs text-rose-600 mt-0.5 min-h-[14px]">{t}</div>;
 const Lab = ({ children }) => <label className="block text-[11px] font-semibold text-stone-500 uppercase tracking-wide mb-1">{children}</label>;
 
-export default function AgendaSalaView({ esAdmin, esJefe, ejecutivas = [], miEjecutivo }) {
+export default function AgendaSalaView({ esAdmin, esJefe, ejecutivas = [], miEjecutivo, tipologiasProyecto = [] }) {
   const hoy = hoyChile();
   const puedeConfig = !!(esAdmin || esJefe);
   const [tab, setTab] = useState("agenda");
@@ -30,6 +35,8 @@ export default function AgendaSalaView({ esAdmin, esJefe, ejecutivas = [], miEje
   const [form, setForm] = useState(null);
   const [errs, setErrs] = useState({});
   const [dupOk, setDupOk] = useState(false);
+  const [exp, setExp] = useState(null); // { periodo, alcance } mientras el panel de descarga está abierto
+  const [exportando, setExportando] = useState(false);
 
   const norm = (x) => String(x || "").trim().toLowerCase();
   // Todas ven todas las visitas; solo editan las suyas (admin y jefes, todas).
@@ -46,7 +53,8 @@ export default function AgendaSalaView({ esAdmin, esJefe, ejecutivas = [], miEje
   }, [hoy]);
   useEffect(() => { cargar(); }, [cargar]);
 
-  const tipologias = useMemo(() => [...new Set([...TIPOLOGIAS_DEFECTO, ...visitas.map((v) => v.tipologia).filter(Boolean)])].sort(), [visitas]);
+  // Tipologías reales del proyecto (lista de precios); las de visitas ya guardadas se mantienen para poder filtrarlas.
+  const tipologias = useMemo(() => [...new Set([...tipologiasProyecto, ...visitas.map((v) => v.tipologia).filter(Boolean)])].sort((a, b) => a.localeCompare(b, "es", { numeric: true })), [tipologiasProyecto, visitas]);
   const delDia = useMemo(() => ordenar(visitas.filter((v) => v.fecha === dia)), [visitas, dia]);
   const slotsHoy = slotsDelDia(cfg, dia);
 
@@ -55,7 +63,7 @@ export default function AgendaSalaView({ esAdmin, esJefe, ejecutivas = [], miEje
     if (!puedeAgendar) { avisar("Tu usuario no está vinculado a una ejecutiva; pide al administrador que lo vincule en Usuarios."); return; }
     if (v && !esMia(v)) { avisar("Solo puedes editar tus propias visitas."); return; }
     const libre = slotsHoy.find((h) => ocupados(visitas, dia, h) < cfg.capacidad) || slotsHoy[0] || "";
-    setForm(v ? { ...v, rut: v.rut || "", telefono: v.telefono || "", correo: v.correo || "", comentarios: v.comentarios || "" } : { fecha: dia, hora: libre, nombre: "", rut: "", telefono: "", correo: "", tipologia: tipologias[0] || "", ejecutiva: miEjecutivo || (puedeConfig ? ejecutivas[0] : "") || "", comentarios: "", estado: "Agendada" });
+    setForm(v ? { ...v, rut: v.rut || "", telefono: v.telefono || "", correo: v.correo || "", comentarios: v.comentarios || "" } : { fecha: dia, hora: libre, nombre: "", rut: "", telefono: "", correo: "", tipologia: tipologiasProyecto[0] || "", ejecutiva: miEjecutivo || (puedeConfig ? ejecutivas[0] : "") || "", comentarios: "", estado: "Agendada" });
     setErrs({}); setDupOk(false);
   }
   const cupo = form ? ocupados(visitas, form.fecha, form.hora, form.id) : 0;
@@ -88,6 +96,21 @@ export default function AgendaSalaView({ esAdmin, esJefe, ejecutivas = [], miEje
     if (!window.confirm(`¿Eliminar la visita de ${v.nombre}?`)) return;
     try { await eliminarVisitaAgendaRemote(v.id); setVisitas((vs) => vs.filter((x) => x.id !== v.id)); avisar("Visita eliminada"); } catch (er) { avisar(`No se pudo eliminar: ${er.message}`); }
   }
+  async function descargar(formato) {
+    setExportando(true);
+    try {
+      const { rangoPeriodo, exportarAgendaExcel, exportarAgendaPdf } = await import("../lib/exportAgenda");
+      const rango = rangoPeriodo(dia, exp.periodo);
+      let datos = await fetchAgendaSala(rango.desde, rango.hasta);
+      const soloMias = exp.alcance === "mias" && miEjecutivo;
+      if (soloMias) datos = datos.filter((v) => norm(v.ejecutiva) === norm(miEjecutivo));
+      const args = { visitas: datos, rango, filtroTxt: soloMias ? `Ejecutiva: ${miEjecutivo}` : "Todas las ejecutivas" };
+      formato === "xlsx" ? exportarAgendaExcel(args) : exportarAgendaPdf(args);
+      avisar(`Descarga lista (${datos.length} visita${datos.length === 1 ? "" : "s"})`);
+      setExp(null);
+    } catch (er) { avisar(`No se pudo generar el archivo: ${er.message}`); }
+    setExportando(false);
+  }
   async function copiar() {
     try { await navigator.clipboard.writeText(textoAgenda(dia, delDia)); avisar("Agenda copiada"); } catch { avisar("No se pudo copiar"); }
   }
@@ -107,6 +130,7 @@ export default function AgendaSalaView({ esAdmin, esJefe, ejecutivas = [], miEje
       <PageHeader title="AGENDA SALA PILOTO" subtitle="Visitas diarias a la sala piloto, por ejecutiva y tipología">
         {tab === "agenda" && (
           <div className="flex gap-2 flex-wrap">
+            <button onClick={() => setExp({ periodo: "semana", alcance: "todas" })} className="h-11 px-4 rounded-xl border border-[#1E5AA8] text-[#1E5AA8] bg-white hover:bg-[#EAF1FF] inline-flex items-center gap-2 text-sm"><Download size={15} /> Descargar</button>
             <button onClick={copiar} className="h-11 px-4 rounded-xl border border-[#1E5AA8] text-[#1E5AA8] bg-white hover:bg-[#EAF1FF] inline-flex items-center gap-2 text-sm"><Copy size={15} /> Copiar agenda del día</button>
             <button onClick={() => abrir()} className="h-11 px-4 rounded-xl bg-[#1E5AA8] text-white hover:bg-[#174a8c] inline-flex items-center gap-2 text-sm"><Plus size={16} /> Agendar visita</button>
           </div>
@@ -190,6 +214,31 @@ export default function AgendaSalaView({ esAdmin, esJefe, ejecutivas = [], miEje
         </div>
       )}
 
+      {exp && (
+        <div className="fixed inset-0 z-50 bg-[#13234A]/45 flex items-center justify-center p-4" onMouseDown={(e) => e.target === e.currentTarget && setExp(null)}>
+          <div className="bg-white rounded-2xl max-w-[440px] w-full p-6">
+            <div className="font-display text-xl text-[#13234A] mb-1">Descargar agenda</div>
+            <div className="text-xs text-stone-500 mb-4">Toma como referencia el día que estás viendo ({dmy(dia)}).</div>
+            <Lab>Período</Lab>
+            <div className="flex gap-2 mb-4">
+              {[["semana", "Semana"], ["mes", "Mes"]].map(([k, n]) => <button key={k} onClick={() => setExp({ ...exp, periodo: k })} className={`h-9 px-4 text-sm rounded-full border ${exp.periodo === k ? "bg-[#13234A] text-white border-[#13234A]" : "bg-white text-stone-600 border-[#D5DDEE] hover:bg-[#F6F8FC]"}`}>{n}</button>)}
+              <span className="text-xs text-stone-400 self-center ml-1">{rangoTxt(dia, exp.periodo)}</span>
+            </div>
+            {miEjecutivo && (<>
+              <Lab>Visitas</Lab>
+              <div className="flex gap-2 mb-4">
+                {[["todas", "De todas las ejecutivas"], ["mias", "Solo las mías"]].map(([k, n]) => <button key={k} onClick={() => setExp({ ...exp, alcance: k })} className={`h-9 px-4 text-sm rounded-full border ${exp.alcance === k ? "bg-[#13234A] text-white border-[#13234A]" : "bg-white text-stone-600 border-[#D5DDEE] hover:bg-[#F6F8FC]"}`}>{n}</button>)}
+              </div>
+            </>)}
+            <div className="flex gap-2 mt-5">
+              <button disabled={exportando} onClick={() => descargar("xlsx")} className="flex-1 h-11 rounded-xl bg-[#1E5AA8] text-white hover:bg-[#174a8c] disabled:opacity-50 inline-flex items-center justify-center gap-2 text-sm"><FileSpreadsheet size={16} /> {exportando ? "Generando…" : "Excel"}</button>
+              <button disabled={exportando} onClick={() => descargar("pdf")} className="flex-1 h-11 rounded-xl border border-[#1E5AA8] text-[#1E5AA8] bg-white hover:bg-[#EAF1FF] disabled:opacity-50 inline-flex items-center justify-center gap-2 text-sm"><FileText size={16} /> PDF</button>
+            </div>
+            <button onClick={() => setExp(null)} className="mt-3 w-full text-xs text-stone-400 hover:text-stone-600">Cancelar</button>
+          </div>
+        </div>
+      )}
+
       {form && (
         <div className="fixed inset-0 z-50 bg-[#13234A]/45 flex items-center justify-center p-4" onMouseDown={(e) => e.target === e.currentTarget && setForm(null)}>
           <div className="bg-white rounded-2xl max-w-[640px] w-full max-h-[92vh] overflow-auto p-6">
@@ -205,7 +254,12 @@ export default function AgendaSalaView({ esAdmin, esJefe, ejecutivas = [], miEje
               <div><Lab>RUT</Lab><input className={`${inp} w-full`} placeholder="12.345.678-9" value={form.rut} onChange={(e) => setForm({ ...form, rut: e.target.value })} onBlur={() => setForm((f) => ({ ...f, rut: formatoRut(f.rut) }))} /><Err t={errs.rut} /></div>
               <div><Lab>Teléfono</Lab><input className={`${inp} w-full`} placeholder="+56 9 1234 5678" value={form.telefono} onChange={(e) => setForm({ ...form, telefono: e.target.value })} /><Err t={errs.telefono} /></div>
               <div className="sm:col-span-2"><Lab>Correo</Lab><input type="email" className={`${inp} w-full`} placeholder="cliente@correo.cl" value={form.correo} onChange={(e) => setForm({ ...form, correo: e.target.value })} /><Err t={errs.correo} /></div>
-              <div><Lab>Tipología a visitar</Lab><input list="tips-agenda" className={`${inp} w-full`} value={form.tipologia} onChange={(e) => setForm({ ...form, tipologia: e.target.value })} /><datalist id="tips-agenda">{tipologias.map((x) => <option key={x} value={x} />)}</datalist></div>
+              <div><Lab>Tipología a visitar</Lab>
+                <select className={`${inp} w-full`} value={form.tipologia} onChange={(e) => setForm({ ...form, tipologia: e.target.value })}>
+                  {[...new Set([...tipologias, form.tipologia].filter(Boolean))].map((x) => <option key={x} value={x}>{x}</option>)}
+                  {tipologias.length === 0 && !form.tipologia && <option value="">Sin tipologías cargadas</option>}
+                </select>
+              </div>
               <div><Lab>Ejecutiva</Lab><select className={`${inp} w-full disabled:bg-[#F6F8FC]`} disabled={!puedeConfig} value={form.ejecutiva} onChange={(e) => setForm({ ...form, ejecutiva: e.target.value })}>{[...new Set([form.ejecutiva, ...ejecutivas].filter(Boolean))].map((e) => <option key={e}>{e}</option>)}</select></div>
               <div className="sm:col-span-2"><Lab>Comentarios</Lab><textarea className="w-full h-[70px] px-2.5 py-2 text-sm rounded-lg border border-[#D5DDEE] outline-none focus:border-[#1E5AA8] resize-y" placeholder="Ej: viene con su pareja, busca subsidio DS19…" value={form.comentarios} onChange={(e) => setForm({ ...form, comentarios: e.target.value })} /></div>
             </div>
@@ -226,22 +280,47 @@ export default function AgendaSalaView({ esAdmin, esJefe, ejecutivas = [], miEje
 function Horarios({ cfg, onGuardado, avisar, hoy }) {
   const [b, setB] = useState(() => JSON.parse(JSON.stringify(cfg)));
   const [dow, setDow] = useState(1);
+  const [ambito, setAmbito] = useState("todas"); // "todas" = horario habitual · "semana" = solo la semana elegida
+  const [lunesSel, setLunesSel] = useState(() => lunesDe(hoy));
   const [fechaEx, setFechaEx] = useState("");
   const [sucio, setSucio] = useState(false);
   const [guardando, setGuardando] = useState(false);
 
-  const cambiar = (fn) => { setB((p) => { const n = JSON.parse(JSON.stringify(p)); fn(n); return n; }); setSucio(true); };
+  const cambiar = (fn) => { setB((p) => { const n = JSON.parse(JSON.stringify(p)); n.semanas = n.semanas || {}; fn(n); return n; }); setSucio(true); };
   const alternar = (arr, s) => (arr.includes(s) ? arr.filter((x) => x !== s) : [...arr, s].sort());
+  const dmy = (iso) => iso.split("-").reverse().join("-");
+  const finSemana = sumaDias(lunesSel, 6);
 
   const editandoFecha = !!fechaEx;
-  const actual = editandoFecha ? (Array.isArray(b.excepciones[fechaEx]) ? b.excepciones[fechaEx] : b.semana[deIso(fechaEx).getDay()] || []) : b.semana[dow] || [];
-  function poner(arr) { cambiar((n) => { if (editandoFecha) n.excepciones[fechaEx] = arr; else n.semana[dow] = arr; }); }
-  function copiarALaboral() { cambiar((n) => { [1, 2, 3, 4, 5].forEach((d) => { n.semana[d] = [...(b.semana[dow] || [])]; }); }); avisar("Horario copiado de lunes a viernes"); }
+  const enSemana = !editandoFecha && ambito === "semana";
+  const conjunto = enSemana ? (b.semanas?.[lunesSel] || b.semana) : b.semana; // horarios de los 7 días que se están editando
+  const actual = editandoFecha ? slotsDelDia(b, fechaEx) : conjunto[dow] || [];
+
+  function poner(arr) {
+    cambiar((n) => {
+      if (editandoFecha) n.excepciones[fechaEx] = arr;
+      else if (enSemana) { n.semanas[lunesSel] = n.semanas[lunesSel] || JSON.parse(JSON.stringify(n.semana)); n.semanas[lunesSel][dow] = arr; }
+      else n.semana[dow] = arr;
+    });
+  }
+  function copiarA(dias, etiqueta) {
+    cambiar((n) => {
+      const destino = enSemana ? (n.semanas[lunesSel] = n.semanas[lunesSel] || JSON.parse(JSON.stringify(n.semana))) : n.semana;
+      dias.forEach((d) => { destino[d] = [...actual]; });
+    });
+    avisar(`Horario copiado a ${etiqueta}${enSemana ? " de esa semana" : " de todas las semanas"}`);
+  }
+  function moverSemana(n) { setLunesSel((l) => sumaDias(l, 7 * n)); }
 
   async function guardar() {
     setGuardando(true);
     try {
-      const limpio = { ...b, excepciones: Object.fromEntries(Object.entries(b.excepciones).filter(([f]) => f >= hoy)) };
+      const lunesHoy = lunesDe(hoy);
+      const limpio = {
+        ...b,
+        excepciones: Object.fromEntries(Object.entries(b.excepciones).filter(([f]) => f >= hoy)),
+        semanas: Object.fromEntries(Object.entries(b.semanas || {}).filter(([l]) => l >= lunesHoy)),
+      };
       await guardarAgendaConfigRemote(limpio); setSucio(false); onGuardado(limpio);
     } catch (e) { avisar(`No se pudo guardar: ${e.message}`); }
     setGuardando(false);
@@ -249,7 +328,10 @@ function Horarios({ cfg, onGuardado, avisar, hoy }) {
 
   const resumen = (arr) => (arr.length ? `${arr[0]} a ${arr[arr.length - 1]} · ${arr.length} bloques` : "cerrado");
   const excs = Object.keys(b.excepciones).filter((f) => f >= hoy).sort();
+  const semsEsp = Object.keys(b.semanas || {}).filter((l) => l >= lunesDe(hoy)).sort();
   const chip = (a) => `h-8 px-3 text-xs rounded-full border ${a ? "bg-[#13234A] text-white border-[#13234A]" : "bg-white text-stone-600 border-[#D5DDEE] hover:bg-[#F6F8FC]"}`;
+  const btn = "h-8 px-3 text-xs rounded-lg border border-[#D5DDEE] bg-white hover:bg-[#F6F8FC]";
+  const btnAz = "h-8 px-3 text-xs rounded-lg border border-[#1E5AA8] text-[#1E5AA8] bg-white hover:bg-[#EAF1FF]";
 
   return (
     <div className="flex flex-col gap-4">
@@ -265,14 +347,36 @@ function Horarios({ cfg, onGuardado, avisar, hoy }) {
       </Card>
 
       <Card>
-        <div className="flex items-center gap-2 mb-3"><Clock size={16} className="text-[#1E5AA8]" /><div className="font-display text-lg text-[#13234A]">{editandoFecha ? `Horario especial · ${nombreDia(fechaEx)}` : "Horario habitual por día de la semana"}</div></div>
+        <div className="flex items-center gap-2 mb-3"><Clock size={16} className="text-[#1E5AA8]" /><div className="font-display text-lg text-[#13234A]">{editandoFecha ? `Horario especial · ${nombreDia(fechaEx)}` : "Horarios habilitados"}</div></div>
 
         {!editandoFecha && (
-          <div className="flex flex-wrap gap-2 mb-3">
-            {DIAS_SEMANA.map(([d, n]) => <button key={d} className={chip(dow === d)} onClick={() => setDow(d)}>{n}<span className={`ml-1.5 text-[10px] ${dow === d ? "text-[#b8c2dd]" : "text-stone-400"}`}>{(b.semana[d] || []).length ? `${(b.semana[d] || []).length}` : "cerrado"}</span></button>)}
-          </div>
+          <>
+            <Lab>Lo que configures se aplica a</Lab>
+            <div className="flex flex-wrap items-center gap-2 mb-2">
+              <button className={chip(ambito === "todas")} onClick={() => setAmbito("todas")}>Todas las semanas</button>
+              <button className={chip(ambito === "semana")} onClick={() => setAmbito("semana")}>Solo una semana</button>
+              {ambito === "semana" && (
+                <span className="inline-flex items-center gap-1.5 ml-1">
+                  <button className="w-8 h-8 rounded-lg border border-[#D5DDEE] bg-white inline-flex items-center justify-center hover:bg-[#F6F8FC]" onClick={() => moverSemana(-1)} disabled={lunesSel <= lunesDe(hoy)}><ChevronLeft size={15} /></button>
+                  <span className="text-sm font-medium text-[#13234A] min-w-[190px] text-center">Semana del {dmy(lunesSel)} al {dmy(finSemana)}</span>
+                  <button className="w-8 h-8 rounded-lg border border-[#D5DDEE] bg-white inline-flex items-center justify-center hover:bg-[#F6F8FC]" onClick={() => moverSemana(1)}><ChevronRight size={15} /></button>
+                  <input type="date" className={inp} min={hoy} value="" onChange={(e) => e.target.value && setLunesSel(lunesDe(e.target.value))} title="Ir a una fecha" />
+                </span>
+              )}
+            </div>
+            <div className="text-xs text-stone-500 mb-3">
+              {ambito === "todas"
+                ? "Es el horario habitual: rige todas las semanas, salvo las semanas o fechas con horario especial."
+                : b.semanas?.[lunesSel]
+                  ? "Esta semana tiene horario propio. Las demás semanas siguen con el horario habitual."
+                  : "Al cambiar un bloque, esta semana pasa a tener horario propio (parte igual al habitual). Las demás semanas no cambian."}
+            </div>
+            <div className="flex flex-wrap gap-2 mb-3">
+              {DIAS_SEMANA.map(([d, n]) => <button key={d} className={chip(dow === d)} onClick={() => setDow(d)}>{n}{enSemana && <span className="ml-1 text-[10px] opacity-70">{dmy(sumaDias(lunesSel, (d + 6) % 7)).slice(0, 5)}</span>}<span className={`ml-1.5 text-[10px] ${dow === d ? "text-[#b8c2dd]" : "text-stone-400"}`}>{(conjunto[d] || []).length ? `${(conjunto[d] || []).length}` : "cerrado"}</span></button>)}
+            </div>
+          </>
         )}
-        {editandoFecha && <div className="text-xs text-stone-500 mb-3">Este horario reemplaza al habitual solo para esa fecha.</div>}
+        {editandoFecha && <div className="text-xs text-stone-500 mb-3">Este horario reemplaza al habitual y al de la semana solo para esa fecha.</div>}
 
         <div className="grid grid-cols-4 sm:grid-cols-6 lg:grid-cols-9 gap-2">
           {SLOTS.map((s) => { const on = actual.includes(s); return (
@@ -281,27 +385,39 @@ function Horarios({ cfg, onGuardado, avisar, hoy }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 mt-3">
-          <button className="h-8 px-3 text-xs rounded-lg border border-[#D5DDEE] bg-white hover:bg-[#F6F8FC]" onClick={() => poner(rango("10:00", "18:00"))}>Abrir 10:00 a 18:00</button>
-          <button className="h-8 px-3 text-xs rounded-lg border border-[#D5DDEE] bg-white hover:bg-[#F6F8FC]" onClick={() => poner(actual.filter((s) => s < "13:00" || s > "13:30"))}>Cerrar colación (13:00–14:00)</button>
-          <button className="h-8 px-3 text-xs rounded-lg border border-[#D5DDEE] bg-white hover:bg-[#F6F8FC]" onClick={() => poner([])}>Cerrar el día</button>
-          {!editandoFecha && <button className="h-8 px-3 text-xs rounded-lg border border-[#1E5AA8] text-[#1E5AA8] bg-white hover:bg-[#EAF1FF]" onClick={copiarALaboral}>Copiar este horario a lunes–viernes</button>}
+          <button className={btn} onClick={() => poner(rango("10:00", "18:00"))}>Abrir 10:00 a 18:00</button>
+          <button className={btn} onClick={() => poner(actual.filter((s) => s < "13:00" || s > "13:30"))}>Cerrar colación (13:00–14:00)</button>
+          <button className={btn} onClick={() => poner([])}>Cerrar el día</button>
+          {!editandoFecha && <button className={btnAz} onClick={() => copiarA([1, 2, 3, 4, 5], "lunes a viernes")}>Copiar a lunes–viernes</button>}
+          {!editandoFecha && <button className={btnAz} onClick={() => copiarA([1, 2, 3, 4, 5, 6, 0], "toda la semana (lunes a domingo)")}>Copiar a toda la semana</button>}
+          {enSemana && b.semanas?.[lunesSel] && <button className={btn} onClick={() => cambiar((n) => { delete n.semanas[lunesSel]; })}>Volver al horario habitual</button>}
           <span className="text-xs text-stone-400 ml-auto">{resumen(actual)}</span>
         </div>
       </Card>
 
       <Card>
-        <div className="flex items-center gap-2 mb-3"><CalendarDays size={16} className="text-[#1E5AA8]" /><div className="font-display text-lg text-[#13234A]">Excepciones por fecha</div></div>
-        <div className="text-xs text-stone-500 mb-3">Para feriados, eventos o días con horario distinto. Elige una fecha, ajusta los bloques arriba y guarda.</div>
+        <div className="flex items-center gap-2 mb-3"><CalendarDays size={16} className="text-[#1E5AA8]" /><div className="font-display text-lg text-[#13234A]">Semanas y fechas con horario especial</div></div>
+        <div className="text-xs text-stone-500 mb-3">Semanas completas con horario propio, y fechas sueltas (feriados, eventos). Para una fecha: elígela, crea el horario especial, ajusta los bloques y guarda.</div>
         <div className="flex flex-wrap items-center gap-2 mb-3">
-          <input type="date" min={hoy} className={inp} value={fechaEx} onChange={(e) => { setFechaEx(e.target.value); }} />
+          <input type="date" min={hoy} className={inp} value={fechaEx} onChange={(e) => setFechaEx(e.target.value)} />
           {editandoFecha && <>
-            {!Array.isArray(b.excepciones[fechaEx]) && <button className="h-9 px-3 text-sm rounded-lg border border-[#1E5AA8] text-[#1E5AA8] bg-white hover:bg-[#EAF1FF]" onClick={() => poner([...(b.semana[deIso(fechaEx).getDay()] || [])])}>Crear horario especial</button>}
+            {!Array.isArray(b.excepciones[fechaEx]) && <button className="h-9 px-3 text-sm rounded-lg border border-[#1E5AA8] text-[#1E5AA8] bg-white hover:bg-[#EAF1FF]" onClick={() => poner([...slotsDelDia(b, fechaEx)])}>Crear horario especial</button>}
             {Array.isArray(b.excepciones[fechaEx]) && <button className="h-9 px-3 text-sm rounded-lg border border-[#D5DDEE] bg-white hover:bg-[#F6F8FC]" onClick={() => cambiar((n) => { delete n.excepciones[fechaEx]; })}>Quitar excepción</button>}
-            <button className="h-9 px-3 text-sm rounded-lg border border-[#D5DDEE] bg-white hover:bg-[#F6F8FC]" onClick={() => setFechaEx("")}>Volver al horario habitual</button>
+            <button className="h-9 px-3 text-sm rounded-lg border border-[#D5DDEE] bg-white hover:bg-[#F6F8FC]" onClick={() => setFechaEx("")}>Volver a los horarios por semana</button>
           </>}
         </div>
-        {excs.length === 0 ? <div className="text-sm text-stone-400">No hay excepciones próximas.</div> : (
+        {semsEsp.length === 0 && excs.length === 0 ? <div className="text-sm text-stone-400">No hay semanas ni fechas con horario especial.</div> : (
           <div className="flex flex-col">
+            {semsEsp.map((l) => (
+              <div key={l} className="flex items-center gap-3 py-1.5 border-t border-[#F3F5FA] first:border-0 text-sm">
+                <span className="w-64">Semana del {dmy(l)} al {dmy(sumaDias(l, 6))}</span>
+                <span className="text-stone-600">{Object.values(b.semanas[l]).reduce((a, x) => a + x.length, 0)} bloques en la semana</span>
+                <span className="ml-auto flex gap-3">
+                  <button className="text-xs text-[#1E5AA8] hover:underline" onClick={() => { setFechaEx(""); setAmbito("semana"); setLunesSel(l); }}>Editar</button>
+                  <button className="text-xs text-rose-600 hover:underline" onClick={() => cambiar((n) => { delete n.semanas[l]; })}>Quitar</button>
+                </span>
+              </div>
+            ))}
             {excs.map((f) => (
               <div key={f} className="flex items-center gap-3 py-1.5 border-t border-[#F3F5FA] first:border-0 text-sm">
                 <span className="capitalize w-64">{nombreDia(f)}</span>
