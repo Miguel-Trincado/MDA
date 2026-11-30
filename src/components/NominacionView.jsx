@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as XLSX from "xlsx";
-import { Download, Upload, X, Search, FileSpreadsheet, FolderOpen, ArrowRight } from "lucide-react";
+import { Download, Upload, X, Search, FileSpreadsheet, FolderOpen, ArrowRight, Maximize2, Minimize2 } from "lucide-react";
 import { PageHeader, PAGE_CLASS } from "./Shared";
 import { fetchNominacion, guardarNominacionRemote, guardarCasoEscrituracionRemote, subirDocumentoRemote, descargarDocumentoRemote } from "../lib/db";
 import { unidadesSendero, rutClave, isoDe, hoyLocal, parseISO, fmtLarga } from "../lib/escrituracion";
@@ -53,6 +53,8 @@ export default function NominacionView({ db, esAdmin, onIrEscrituracion }) {
   const [menu, setMenu] = useState(false);
   const [aviso, setAviso] = useState("");
   const [ocupado, setOcupado] = useState(false);
+  const [ampliado, setAmpliado] = useState(false);
+  useEffect(() => { if (!ampliado) return; const f = (e) => e.key === "Escape" && setAmpliado(false); window.addEventListener("keydown", f); return () => window.removeEventListener("keydown", f); }, [ampliado]);
   const impRef = useRef(null);
 
   const avisar = (m) => { setAviso(m); clearTimeout(window.__nomT); window.__nomT = setTimeout(() => setAviso(""), 4000); };
@@ -186,8 +188,9 @@ export default function NominacionView({ db, esAdmin, onIrEscrituracion }) {
       </div>
 
       {filas === null ? <p className="text-sm text-stone-500 py-10 text-center">Cargando…</p> : (
-        <div className="bg-white border border-[#EEF1F8] rounded-2xl shadow-card overflow-auto max-h-[62vh]">
-          <table className="text-sm min-w-[1500px] w-full border-collapse">
+        <div className={ampliado ? "fixed inset-0 z-[60] bg-white overflow-auto" : "bg-white border border-[#EEF1F8] rounded-2xl shadow-card overflow-auto max-h-[62vh]"}>
+          {ampliado && <div className="sticky left-0 top-0 z-20 flex items-center justify-between bg-[#0B2547] text-white px-4 py-2 text-sm"><span>Nominación · planilla completa</span><button onClick={() => setAmpliado(false)} className="flex items-center gap-1.5 rounded-lg bg-white/15 hover:bg-white/25 px-3 py-1 text-xs"><Minimize2 size={13} /> Salir (Esc)</button></div>}
+          <table className={ampliado ? "text-[12px] w-full border-collapse" : "text-sm min-w-[1500px] w-full border-collapse"}>
             <thead>
               <tr className="text-[10px] tracking-wider text-stone-500 font-bold">
                 {["", "N°", "CLIENTE", "RUT", "MODELO", "PROGRAMA", "MARCA", ...DOCS.map((d) => d.c.toUpperCase()), "CARTÓN FÍSICO", "CRÉDITO", "NOMINACIÓN", "AVANCE"].map((t, i) => (
@@ -219,7 +222,7 @@ export default function NominacionView({ db, esAdmin, onIrEscrituracion }) {
           </table>
         </div>
       )}
-      <div className="text-[11.5px] text-stone-500 mt-2 flex gap-4 flex-wrap items-center"><span><Ic t="ok" /> Cargado</span><span><Ic t="obs" /> Con observación</span><span><Ic t="pend" /> Pendiente</span><span><Ic t="venc" /> Vencido</span><span><Ic t="na" /> No aplica</span></div>
+      <div className="text-[11.5px] text-stone-500 mt-2 flex gap-4 flex-wrap items-center"><button onClick={() => setAmpliado(true)} className="order-last ml-auto mr-44 flex items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-[12px] text-stone-700 hover:bg-stone-50"><Maximize2 size={13} /> Ampliar planilla</button><span><Ic t="ok" /> Cargado</span><span><Ic t="obs" /> Con observación</span><span><Ic t="pend" /> Pendiente</span><span><Ic t="venc" /> Vencido</span><span><Ic t="na" /> No aplica</span></div>
 
       {fr && <Ficha r={fr} x={info(fr)} esAdmin={esAdmin} ocupado={ocupado} onCerrar={() => setFicha(null)} onGuardar={guardar} onSubir={subir} onBajar={bajar} onZip={() => zipDe([fr], `${String(fr.n).padStart(3, "0")} - ${nombreSeguro(fr.nombre)}.zip`)} onIniciar={() => iniciarEscrituracion(fr)} onIr={onIrEscrituracion} />}
     </div>
