@@ -6,6 +6,7 @@ import { pendientes, contextoAgente, crearAnonimizador } from "../lib/agenteEscr
 import AgenteLibre from "./AgenteLibre";
 import { clientesDeCrm } from "../lib/contextoSistema";
 import { cargarNotarias, contextoNotarias, preguntaEsDeNotarias } from "../lib/notarias";
+import { MODO_DEMO } from "../demo/modo";
 import { buscarDifuso } from "../lib/nominacion";
 
 const COL = { bad: "bg-rose-50 text-rose-600", warn: "bg-amber-50 text-amber-700", pend: "bg-stone-100 text-stone-500", ok: "bg-emerald-50 text-emerald-700" };
@@ -86,6 +87,12 @@ export default function AgenteEscrituracion({ esAdmin, avisar, filas, cfg, hoy, 
       : /^(como estas|como te va|como andas|que tal estas)( .*)?$/.test(t) ? "Muy bien, listo para ayudarte con tus escrituraciones. ¿Qué revisamos?"
       : null;
     if (local) { setMsgs([...msgs, { role: "user", content: q }, { role: "assistant", content: local, local: true }]); setTxt(""); return; }
+    // Demo pública: sin IA (protege la clave y el cupo). Las notarías sí se responden con el directorio.
+    if (MODO_DEMO) {
+      let r = "En esta demo pública el asistente de IA está desactivado. Puedes revisar los pendientes, plazos y documentos en las otras pestañas, y buscar notarías preguntándome por ellas (por ejemplo: «teléfono de la 4ta notaría de Iquique»).";
+      if (preguntaEsDeNotarias(q)) { try { r = contextoNotarias(await cargarNotarias(), q).replace(/^DIRECTORIO[^\n]*\n/, ""); } catch { /* sin directorio */ } }
+      setMsgs([...msgs, { role: "user", content: q }, { role: "assistant", content: r, local: true }]); setTxt(""); return;
+    }
     // Pista para la IA: el usuario escribe "alejandra araya" pero a Google solo viaja el código del cliente.
     const textoBusq = [...msgs.filter((m) => m.role === "user").slice(-2).map((m) => m.content), q].filter((x, i, a) => i === a.length - 1 || q.split(/\s+/).length <= 6).join(" ");
     const cand = buscarDifuso(poolClientes, textoBusq, "alguna");

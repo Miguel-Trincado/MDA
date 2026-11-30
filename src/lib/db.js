@@ -1009,8 +1009,11 @@ export async function guardarMetasMesRemote(mes, { asignaciones, config }) {
  * Escrituración y Nominación (migración v205)
  * ------------------------------------------------------------------- */
 const BUCKET_DOCS = "escrituracion-docs";
+import * as demo from "../demo/store";
+import { MODO_DEMO } from "../demo/modo";
 
 export async function fetchEscrituracion() {
+  if (MODO_DEMO) { const r = await demo.leerEscrituracion(); return { config: r.config, casos: r.casos.map(rowToObj) }; }
   const [c, k] = await Promise.all([
     supabase.from("escrituracion_config").select("config").eq("id", 1).maybeSingle(),
     supabase.from("escrituracion_casos").select("*"),
@@ -1020,22 +1023,26 @@ export async function fetchEscrituracion() {
   return { config: c.data?.config || {}, casos: (k.data || []).map(rowToObj) };
 }
 export async function guardarEscrituracionConfigRemote(config) {
+  if (MODO_DEMO) return demo.guardarConfig(config);
   const { error } = await supabase.rpc("guardar_escrituracion_config", { p_config: config });
   if (error) throw error;
 }
 export async function guardarCasoEscrituracionRemote(c) {
+  if (MODO_DEMO) return demo.guardarCaso({ clave: c.clave, proyecto: c.proyecto || null, rut: c.rut || null, cliente: c.cliente || null, unidad: c.unidad || null, ejecutivo: c.ejecutivo || null, banco: c.banco || null, datos: c.datos || {} });
   const row = { clave: c.clave, proyecto: c.proyecto || null, rut: c.rut || null, cliente: c.cliente || null, unidad: c.unidad || null, ejecutivo: c.ejecutivo || null, banco: c.banco || null, datos: c.datos || {}, updated_at: new Date().toISOString() };
   const { error } = await supabase.from("escrituracion_casos").upsert(row, { onConflict: "clave" });
   if (error) throw error;
 }
 
 export async function fetchNominacion() {
+  if (MODO_DEMO) return (await demo.leerNominacion()).map(rowToObj);
   const { data, error } = await supabase.from("nominacion_clientes").select("*").order("n", { ascending: true, nullsFirst: false });
   if (error) throw error;
   return (data || []).map(rowToObj);
 }
 // filas en camelCase; rut obligatorio (clave)
 export async function guardarNominacionRemote(filas) {
+  if (MODO_DEMO) return demo.guardarNominacionFilas(filas.map((f) => objToRow(f)));
   const rows = filas.map((f) => ({ ...objToRow(f), updated_at: new Date().toISOString() }));
   for (let i = 0; i < rows.length; i += 100) {
     const { error } = await supabase.from("nominacion_clientes").upsert(rows.slice(i, i + 100), { onConflict: "rut" });
@@ -1044,10 +1051,12 @@ export async function guardarNominacionRemote(filas) {
 }
 
 export async function subirDocumentoRemote(path, file) {
+  if (MODO_DEMO) return demo.subirArchivo(path, file);
   const { error } = await supabase.storage.from(BUCKET_DOCS).upload(path, file, { upsert: true, contentType: file.type || undefined });
   if (error) throw error;
 }
 export async function descargarDocumentoRemote(path) {
+  if (MODO_DEMO) return demo.leerArchivo(path);
   const { data, error } = await supabase.storage.from(BUCKET_DOCS).download(path);
   if (error) throw error;
   return data;
@@ -1129,3 +1138,6 @@ export async function guardarAgendaConfigRemote(config) {
   const { error } = await supabase.from("agenda_sala_config").upsert({ id: 1, config, updated_at: new Date().toISOString() }, { onConflict: "id" });
   if (error) throw error;
 }
+
+// Modo abierto: clientes del aval embebidos.
+export async function fetchAvalDemo() { return (await demo.avalDemo()).map(rowToObj); }
