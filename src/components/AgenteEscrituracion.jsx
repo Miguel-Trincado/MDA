@@ -5,6 +5,7 @@ import { supabase } from "../supabaseClient";
 import { pendientes, contextoAgente, crearAnonimizador } from "../lib/agenteEscrituracion";
 import AgenteLibre from "./AgenteLibre";
 import { clientesDeCrm } from "../lib/contextoSistema";
+import { cargarNotarias, contextoNotarias, preguntaEsDeNotarias } from "../lib/notarias";
 import { buscarDifuso } from "../lib/nominacion";
 
 const COL = { bad: "bg-rose-50 text-rose-600", warn: "bg-amber-50 text-amber-700", pend: "bg-stone-100 text-stone-500", ok: "bg-emerald-50 text-emerald-700" };
@@ -93,11 +94,14 @@ export default function AgenteEscrituracion({ esAdmin, avisar, filas, cfg, hoy, 
     const hist = [...msgs, { role: "user", content: q, adj: adj.map((a) => a.nombre) }];
     setMsgs(hist); setTxt(""); setAdjuntos([]); setCargando(true);
     try {
+      // Directorio de notarías: solo si la pregunta es del tema; va sin anonimizar (datos públicos de oficinas) para no tapar correos y teléfonos.
+      let notCtx = "";
+      if (preguntaEsDeNotarias(textoBusq)) { try { notCtx = "\n\n" + contextoNotarias(await cargarNotarias(), textoBusq); } catch { /* sin directorio */ } }
       const { data: s } = await supabase.auth.getSession();
       const r = await fetch("/api/agente-escrituracion", {
         method: "POST",
         headers: { "content-type": "application/json", Authorization: `Bearer ${s?.session?.access_token || ""}` },
-        body: JSON.stringify({ adjuntos: adj, mensajes: hist.map((m, i) => ({ role: m.role, content: anonimo.anon(m.content) + (i === hist.length - 1 ? pista(m.content) : "") })), contexto: anonimo.anon(contextoAgente({ filas, cfg, hoy, proyecto, ejecutivo: alcance, usuario, pregunta: [...hist.filter((m) => m.role === "user").slice(-3, -1).map((m) => m.content), q].filter((x, i, a) => i === a.length - 1 || q.split(/\s+/).length <= 6).join(" "), nomin, crm })) }),
+        body: JSON.stringify({ adjuntos: adj, mensajes: hist.map((m, i) => ({ role: m.role, content: anonimo.anon(m.content) + (i === hist.length - 1 ? pista(m.content) : "") })), contexto: anonimo.anon(contextoAgente({ filas, cfg, hoy, proyecto, ejecutivo: alcance, usuario, pregunta: [...hist.filter((m) => m.role === "user").slice(-3, -1).map((m) => m.content), q].filter((x, i, a) => i === a.length - 1 || q.split(/\s+/).length <= 6).join(" "), nomin, crm })) + notCtx }),
       });
       const ct = r.headers.get("content-type") || "";
       if (r.ok && ct.includes("ndjson")) {

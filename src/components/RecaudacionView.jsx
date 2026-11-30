@@ -128,7 +128,7 @@ export default function RecaudacionView() {
 
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
           <Panel title="DETALLE PROYECTO">
-            <table className="w-full text-right">
+            <div className="overflow-x-auto"><table className="w-full text-right">
               <thead><tr><Th className="text-left">Estado</Th><Th>Unidades</Th><Th>E1</Th><Th>E2</Th><Th>Total UF</Th><Th>%</Th></tr></thead>
               <tbody>
                 {[...det.filas, det.totales].map((f, i, a) => (
@@ -137,11 +137,11 @@ export default function RecaudacionView() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           </Panel>
 
           <Panel title="FINANCIAMIENTO">
-            <table className="w-full text-right">
+            <div className="overflow-x-auto"><table className="w-full text-right">
               <thead><tr><Th className="text-left">Tipo</Th><Th>Pactado</Th><Th>Recaudado</Th><Th>Dif. x cobrar</Th><Th>Proy. del mes</Th></tr></thead>
               <tbody>
                 {[...fin.filas, fin.total].map((f, i, a) => (
@@ -150,7 +150,7 @@ export default function RecaudacionView() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           </Panel>
         </div>
 
@@ -176,19 +176,23 @@ export default function RecaudacionView() {
 
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
           <Panel title="DEUDA DEL PROYECTO (editable)">
-            <table className="w-full text-right">
-              <thead><tr><Th className="text-left">Concepto</Th><Th>Total UF</Th><Th>Pagado mes</Th><Th>Pagado ant.</Th><Th>Pendiente</Th></tr></thead>
+            <table className="w-full table-fixed text-right">
+              <colgroup><col /><col className="w-[88px]" /><col className="w-[78px]" /><col className="w-[78px]" /><col className="w-[78px]" /></colgroup>
+              <thead><tr>
+                <th className="text-left text-[11px] font-semibold text-stone-500 uppercase tracking-wide px-2 py-2 border-b border-[#EEF1F8]">Concepto</th>
+                {["Total UF", "Pagado mes", "Pagado ant.", "Pendiente"].map((h) => <th key={h} className="text-right text-[11px] font-semibold text-stone-500 uppercase tracking-wide leading-tight px-1.5 py-2 border-b border-[#EEF1F8]">{h}</th>)}
+              </tr></thead>
               <tbody>
                 {deuda.map((d) => (
                   <tr key={d.id}>
-                    <Td className="text-left whitespace-normal">{d.nom}</Td>
+                    <td className="text-left px-2 py-1.5 text-[13px] leading-snug border-b border-[#F6F8FC] break-words">{d.nom}</td>
                     {["total", "mes", "ant"].map((c) => (
-                      <Td key={c}><input className="w-20 h-7 px-1.5 text-right text-[13px] rounded-md border border-[#E3E9F5] focus:border-[#1E5AA8] outline-none" defaultValue={d[c] ? Math.round(d[c]).toLocaleString("es-CL") : ""} placeholder="0" onBlur={(e) => cambiarDeuda(d.id, c, e.target.value)} /></Td>
+                      <td key={c} className="px-1 py-1.5 border-b border-[#F6F8FC]"><input className="w-full min-w-0 h-7 px-1.5 text-right text-[13px] rounded-md border border-[#E3E9F5] focus:border-[#1E5AA8] outline-none" defaultValue={d[c] ? Math.round(d[c]).toLocaleString("es-CL") : ""} placeholder="0" onBlur={(e) => cambiarDeuda(d.id, c, e.target.value)} /></td>
                     ))}
-                    <Td>{uf(Math.max(0, d.total - d.mes - d.ant))}</Td>
+                    <td className="px-1.5 py-1.5 text-[13px] border-b border-[#F6F8FC]">{uf(Math.max(0, d.total - d.mes - d.ant))}</td>
                   </tr>
                 ))}
-                <tr className="bg-[#F6F8FC] font-bold"><Td className="text-left">TOTAL DEUDA</Td><Td>{uf(deudaTotal)}</Td><Td>{uf(deuda.reduce((s, d) => s + d.mes, 0))}</Td><Td>{uf(deuda.reduce((s, d) => s + d.ant, 0))}</Td><Td>{uf(deudaPend)}</Td></tr>
+                <tr className="bg-[#F6F8FC] font-bold text-[13px]"><td className="text-left px-2 py-1.5">TOTAL DEUDA</td><td className="px-1.5 py-1.5">{uf(deudaTotal)}</td><td className="px-1.5 py-1.5">{uf(deuda.reduce((s, d) => s + d.mes, 0))}</td><td className="px-1.5 py-1.5">{uf(deuda.reduce((s, d) => s + d.ant, 0))}</td><td className="px-1.5 py-1.5">{uf(deudaPend)}</td></tr>
               </tbody>
             </table>
             <div className="text-xs text-stone-400 mt-2">Valores de ejemplo tomados del informe; los cambios quedan guardados en este navegador.</div>
@@ -196,24 +200,24 @@ export default function RecaudacionView() {
 
           <div className="flex flex-col gap-4">
             <Panel title="RESUMEN CRÉDITO ENLACE">
-              <table className="w-full text-right">
+              <div className="overflow-x-auto"><table className="w-full text-right">
                 <thead><tr><Th className="text-left">Situación</Th><Th>Unid.</Th><Th>UF</Th></tr></thead>
                 <tbody>
                   <tr><Td className="text-left">Recuperado</Td><Td>{enlace.recuperado.unidades}</Td><Td>{uf(enlace.recuperado.uf)}</Td></tr>
                   <tr><Td className="text-left">Por recuperar</Td><Td>{enlace.porRecuperar.unidades}</Td><Td>{uf(enlace.porRecuperar.uf)}</Td></tr>
                   {enlace.porMes.map((x) => <tr key={x.mes}><Td className="text-left text-stone-500 pl-5">{etiquetaMes(x.mes)}</Td><Td>{x.unidades || "–"}</Td><Td>{uf(x.uf)}</Td></tr>)}
                 </tbody>
-              </table>
+              </table></div>
             </Panel>
             <Panel title="CARTERA DE PROMESADAS">
-              <table className="w-full text-right">
+              <div className="overflow-x-auto"><table className="w-full text-right">
                 <thead><tr><Th className="text-left">Situación</Th><Th>Unid.</Th><Th>UF por cobrar</Th></tr></thead>
                 <tbody>
                   <tr><Td className="text-left">Cartera sana</Td><Td>{cartera.sana.unidades}</Td><Td>{uf(cartera.sana.uf)}</Td></tr>
                   <tr><Td className="text-left">Cartera en riesgo</Td><Td>{cartera.riesgo.unidades}</Td><Td>{uf(cartera.riesgo.uf)}</Td></tr>
                   <tr><Td className="text-left">No escriturable</Td><Td>{cartera.noEscriturable.unidades}</Td><Td>{uf(cartera.noEscriturable.uf)}</Td></tr>
                 </tbody>
-              </table>
+              </table></div>
             </Panel>
           </div>
         </div>

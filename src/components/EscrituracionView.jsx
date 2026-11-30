@@ -6,6 +6,7 @@ import { ETAPAS, RESP_TIPOS, GATE, cfgEfectiva, cfgParaGuardar, calcularCaso, es
 import AgenteEscrituracion from "./AgenteEscrituracion";
 import { armarLista } from "../lib/nominacion";
 import EnsenarAgente from "./EnsenarAgente";
+import NotariasView from "./NotariasView";
 import { descargarBlob, nombreSeguro } from "../lib/zip";
 
 const COL = { ok: "bg-emerald-50 text-emerald-700", warn: "bg-amber-50 text-amber-700", bad: "bg-rose-50 text-rose-600", done: "bg-emerald-50 text-emerald-700", pend: "bg-stone-100 text-stone-500", cur: "bg-sky-50 text-sky-700", late: "bg-orange-50 text-orange-600" };
@@ -75,12 +76,12 @@ export default function EscrituracionView({ db, esAdmin, esGestor, miEjecutivo, 
       {aviso && <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[90] bg-[#0B1F4A] text-white text-sm px-4 py-3 rounded-xl shadow-lg">{aviso}</div>}
 
       <div className="flex gap-1 mb-4 border-b border-[#EEF1F8]">
-        {[["seg", "Seguimiento"], ["agente", "Agente y pendientes"], ["venc", "Vencimientos y documentos"], ...(esAdmin ? [["cfg", "Configurar SLA"], ["ensenar", "Enseñar al agente"]] : [])].map(([k, t]) => (
+        {[["seg", "Seguimiento"], ["agente", "Agente y pendientes"], ["venc", "Vencimientos y documentos"], ["notarias", "Notarías"], ...(esAdmin ? [["cfg", "Configurar SLA"], ["ensenar", "Enseñar al agente"]] : [])].map(([k, t]) => (
           <button key={k} onClick={() => setTab(k)} className={`h-11 px-4 text-sm -mb-px border-b-2 ${tab === k ? "border-[#0F3D66] text-[#0F3D66] font-semibold" : "border-transparent text-stone-500"}`}>{t}</button>
         ))}
       </div>
 
-      {data === null ? <p className="text-sm text-stone-500 py-10 text-center">Cargando…</p> : tab === "seg" ? (
+      {tab === "notarias" ? <NotariasView avisar={avisar} /> : data === null ? <p className="text-sm text-stone-500 py-10 text-center">Cargando…</p> : tab === "seg" ? (
         <>
           <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-4">
             {kpi(filas.length, "UNIDADES EN PROCESO", "#13234A", "")}{kpi(cnt("ok"), "EN PLAZO", "#12B886", "ok")}{kpi(cnt("warn"), "POR VENCER", "#F59F00", "warn")}{kpi(cnt("bad"), "VENCIDAS", "#E03131", "bad")}{kpi(cnt("done"), "TERMINADAS", "#6B7A99", "done")}
