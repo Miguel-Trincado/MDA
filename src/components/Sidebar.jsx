@@ -1,7 +1,7 @@
 import { useState } from "react";
 import {
   BarChart3, Users, Calculator, UserCog, Percent, BadgeDollarSign, Wallet,
-  ChevronsLeft, ChevronsRight, ChevronDown, Settings, X, FileUp, LogOut, LayoutDashboard, Database, Target, FolderOpen, FileSignature,
+  ChevronsLeft, ChevronsRight, ChevronDown, Settings, X, FileUp, LogOut, LayoutDashboard, Database, Target, FolderOpen, FileSignature, TrendingUp,
 } from "lucide-react";
 import { Avatar } from "./Shared";
 import { useLayout } from "../lib/layout";
@@ -17,6 +17,7 @@ const ICONS = {
   metas: Target,
   nominacion: FolderOpen,
   escrituracion: FileSignature,
+  recaudacion: TrendingUp,
 };
 
 const CARGAS = [["aval", "Aval"], ["aval_completo", "Aval Vivet"], ["lista_precios", "Precios"], ["cuotas_pago", "Cuotas"]];
@@ -55,6 +56,7 @@ export default function Sidebar({ movilAbierto, onCerrarMovil, active, onChange,
     { key: "metas", label: "Metas" },
     { key: "nominacion", label: "Nominación" },
     { key: "escrituracion", label: "Escrituración" },
+    { key: "recaudacion", label: "Proyección de recaudación" },
   ].filter((t) => menus[t.key]);
   const datosCarga = cargas ? CARGAS.filter(([k]) => cargas[k]) : [];
 

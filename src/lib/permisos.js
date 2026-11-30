@@ -12,6 +12,7 @@ export const MENUS = [
   { key: "metas", label: "Metas" },
   { key: "nominacion", label: "Nominación" },
   { key: "escrituracion", label: "Escrituración" },
+  { key: "recaudacion", label: "Proyección de recaudación" },
   { key: "carga", label: "Cargar archivo" },
   { key: "usuarios", label: "Usuarios" },
 ];
