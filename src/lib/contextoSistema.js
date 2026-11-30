@@ -93,27 +93,24 @@ function resumenDashboard(db, hoy, pregunta) {
     const ult = ultimos(t, 2).reverse();
     if (ult.length) L.push("  Cotizaciones por tipología: " + ult.map((m) => `${m}: ${Object.entries(t[m]).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(", ")}`).join(" | "));
   });
-  // Promesas con sus clientes, por proyecto y mes (últimos 6 meses)
-  const PR = {}; // proyecto -> mes -> [filas]
-  base.forEach((r) => {
-    if (claseEstado(r.estado) !== "prom") return;
-    const mes = mesDe(r.fechaPromesa);
-    if (!mes) return;
-    ((PR[r.proyecto] ||= {})[mes] ||= []).push(r);
-  });
-  const mesesProm = [...new Set(Object.values(PR).flatMap((m) => Object.keys(m)))].sort().slice(-6);
-  if (mesesProm.length) {
+  // Promesas, escrituras y desistimientos con sus clientes, por proyecto y mes (últimos 6 meses)
+  const TIPOS = [["prom", "PROMESAS", "promesas", "fechaPromesa", "Promesada"], ["escr", "ESCRITURAS", "escrituras", "fechaEscritura", "Escriturada"], ["desi", "DESISTIMIENTOS", "desistimientos", "fechaDesistimiento", "Desistida"]];
+  TIPOS.forEach(([k, TIT, nom, campo, estadoTxt]) => {
+    const PR = {};
+    base.forEach((r) => { if (claseEstado(r.estado) !== k) return; const mes = mesDe(r[campo]); if (!mes) return; ((PR[r.proyecto] ||= {})[mes] ||= []).push(r); });
+    const meses6 = [...new Set(Object.values(PR).flatMap((m) => Object.keys(m)))].sort().slice(-6);
+    if (!meses6.length) return;
     const bloques = [];
     Object.entries(PR).forEach(([proy, meses]) => {
-      mesesProm.slice().reverse().forEach((m) => {
-        const f = (meses[m] || []).sort((a, b) => String(diaDe(a.fechaPromesa)).localeCompare(String(diaDe(b.fechaPromesa))));
+      meses6.slice().reverse().forEach((m) => {
+        const f = (meses[m] || []).sort((x, y) => String(diaDe(x[campo])).localeCompare(String(diaDe(y[campo]))));
         if (!f.length) return;
         const porEj = {}; f.forEach((r) => { const e = r.ejecutivo || "(sin ejecutivo)"; porEj[e] = (porEj[e] || 0) + 1; });
-        bloques.push(`${proy} · ${etiquetaMes(m)}: ${f.length} promesas (por ejecutivo: ${Object.entries(porEj).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(", ")})\n` + f.slice(0, 80).map((r) => `  - ${diaDe(r.fechaPromesa) || "—"} · ${r.cliente || "—"} · unidad ${r.lote || "—"} · ${tipo(r)} · ejecutivo ${r.ejecutivo || "—"}`).join("\n") + (f.length > 80 ? `\n  (se muestran 80 de ${f.length})` : ""));
+        bloques.push(`${proy} · ${etiquetaMes(m)}: ${f.length} ${nom} (por ejecutivo: ${Object.entries(porEj).sort((x, y) => y[1] - x[1]).map(([e, n]) => `${e} ${n}`).join(", ")})\n` + f.slice(0, 200).map((r) => `  - ${diaDe(r[campo]) || "—"} · ${r.cliente || "—"} · unidad ${r.lote || "—"} · ${tipo(r)} · ejecutivo ${r.ejecutivo || "—"}`).join("\n") + (f.length > 200 ? `\n  (se muestran 200 de ${f.length})` : ""));
       });
     });
-    L.push("\nPROMESAS CON SUS CLIENTES (por proyecto y mes, últimos 6 meses; estado Promesada, ubicadas por su fecha de promesa; para preguntas como “qué clientes prometieron en [mes] en [proyecto]”):\n" + bloques.join("\n"));
-  }
+    L.push(`\n${TIT} CON SUS CLIENTES (por proyecto y mes, últimos 6 meses; estado ${estadoTxt}, ubicadas por su fecha de ${k === "prom" ? "promesa" : k === "escr" ? "escritura" : "desistimiento"}). Cada vez que respondas sobre ${nom}, muestra SIEMPRE los clientes de la lista (nombre, unidad, fecha, ejecutivo), no solo el total:\n` + bloques.join("\n"));
+  });
   const em = ultimos(E, 2).reverse();
   if (em.length) L.push("\nCOTIZACIONES POR EJECUTIVO: " + em.map((m) => `${m}: ${Object.entries(E[m]).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(", ")}`).join(" | "));
   void pregunta;

@@ -5,6 +5,7 @@ import { supabase } from "../supabaseClient";
 import { pendientes, contextoAgente, crearAnonimizador } from "../lib/agenteEscrituracion";
 import AgenteLibre from "./AgenteLibre";
 import { clientesDeCrm } from "../lib/contextoSistema";
+import { buscarDifuso } from "../lib/nominacion";
 
 const COL = { bad: "bg-rose-50 text-rose-600", warn: "bg-amber-50 text-amber-700", pend: "bg-stone-100 text-stone-500", ok: "bg-emerald-50 text-emerald-700" };
 const TXT = { bad: "Vencido", warn: "Por vencer", pend: "Pendiente", ok: "En plazo" };
@@ -33,6 +34,7 @@ export default function AgenteEscrituracion({ esAdmin, avisar, filas, cfg, hoy, 
   const [cargando, setCargando] = useState(false);
   const [adjuntos, setAdjuntos] = useState([]);
   const anonimo = useMemo(() => crearAnonimizador(filas, [...nomin, ...(crm ? clientesDeCrm(crm.db) : [])]), [filas, nomin, crm?.db]);
+  const poolClientes = useMemo(() => { const v = new Set(); return [...nomin, ...(crm ? clientesDeCrm(crm.db).map((c) => ({ nombre: c.nombre, rut: "" })) : [])].filter((r) => { const k = String(r.nombre).toLowerCase(); if (v.has(k)) return false; v.add(k); return true; }); }, [nomin, crm?.db]);
   const [verIA, setVerIA] = useState(!!cfg.ia);
   useEffect(() => { setVerIA(!!cfg.ia); }, [cfg.ia]);
   const unidadesDoc = useMemo(() => filas.filter(({ c }) => [...Object.values(c.datos.docs || {})].some((x) => x?.path)), [filas]);
@@ -83,6 +85,10 @@ export default function AgenteEscrituracion({ esAdmin, avisar, filas, cfg, hoy, 
       : /^(como estas|como te va|como andas|que tal estas)( .*)?$/.test(t) ? "Muy bien, listo para ayudarte con tus escrituraciones. ¿Qué revisamos?"
       : null;
     if (local) { setMsgs([...msgs, { role: "user", content: q }, { role: "assistant", content: local, local: true }]); setTxt(""); return; }
+    // Pista para la IA: el usuario escribe "alejandra araya" pero a Google solo viaja el código del cliente.
+    const textoBusq = [...msgs.filter((m) => m.role === "user").slice(-2).map((m) => m.content), q].filter((x, i, a) => i === a.length - 1 || q.split(/\s+/).length <= 6).join(" ");
+    const cand = buscarDifuso(poolClientes, textoBusq, "alguna");
+    const pista = () => (cand.length ? `\n[Referencia interna del sistema: el usuario se refiere a ${cand.slice(0, 8).map((r) => anonimo.anon(r.nombre)).join(" / ")}${cand.length > 8 ? ` y ${cand.length - 8} más` : ""}.${cand.length > 1 ? " Hay varias coincidencias: preséntalas como opciones y pregunta cuál." : ""}]` : "");
     const adj = adjuntos;
     const hist = [...msgs, { role: "user", content: q, adj: adj.map((a) => a.nombre) }];
     setMsgs(hist); setTxt(""); setAdjuntos([]); setCargando(true);
@@ -91,7 +97,7 @@ export default function AgenteEscrituracion({ esAdmin, avisar, filas, cfg, hoy, 
       const r = await fetch("/api/agente-escrituracion", {
         method: "POST",
         headers: { "content-type": "application/json", Authorization: `Bearer ${s?.session?.access_token || ""}` },
-        body: JSON.stringify({ adjuntos: adj, mensajes: hist.map((m) => ({ role: m.role, content: anonimo.anon(m.content) })), contexto: anonimo.anon(contextoAgente({ filas, cfg, hoy, proyecto, ejecutivo: alcance, usuario, pregunta: [...hist.filter((m) => m.role === "user").slice(-3, -1).map((m) => m.content), q].filter((x, i, a) => i === a.length - 1 || q.split(/\s+/).length <= 6).join(" "), nomin, crm })) }),
+        body: JSON.stringify({ adjuntos: adj, mensajes: hist.map((m, i) => ({ role: m.role, content: anonimo.anon(m.content) + (i === hist.length - 1 ? pista(m.content) : "") })), contexto: anonimo.anon(contextoAgente({ filas, cfg, hoy, proyecto, ejecutivo: alcance, usuario, pregunta: [...hist.filter((m) => m.role === "user").slice(-3, -1).map((m) => m.content), q].filter((x, i, a) => i === a.length - 1 || q.split(/\s+/).length <= 6).join(" "), nomin, crm })) }),
       });
       const ct = r.headers.get("content-type") || "";
       if (r.ok && ct.includes("ndjson")) {
