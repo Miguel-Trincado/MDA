@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Plus, Copy, ChevronLeft, ChevronRight, Search, Clock, CalendarDays, Save, X, Download, FileSpreadsheet, FileText } from "lucide-react";
+import { Plus, ChevronLeft, ChevronRight, Search, Clock, CalendarDays, Save, X, Download, FileSpreadsheet, FileText } from "lucide-react";
 import { PageHeader, PAGE_CLASS } from "./Shared";
 import { hoyChile } from "../lib/cuotas";
 import { fetchAgendaSala, guardarVisitaAgendaRemote, eliminarVisitaAgendaRemote, fetchAgendaConfig, guardarAgendaConfigRemote } from "../lib/db";
 import {
   ESTADOS, SLOTS, DIAS_SEMANA, rango, cfgAgenda, slotsDelDia, sumaDias, lunesDe, deIso, nombreDia,
-  limpiaRut, formatoRut, rutValido, ordenar, ocupados, textoAgenda,
+  limpiaRut, formatoRut, rutValido, ordenar, ocupados,
 } from "../lib/agendaSala";
 
 const COLOR_ESTADO = { Agendada: "bg-[#EAF1FF] text-[#1E5AA8]", Confirmada: "bg-emerald-50 text-emerald-700", "Asistió": "bg-emerald-100 text-emerald-800", Reprogramada: "bg-amber-50 text-amber-700", "No llegó": "bg-rose-50 text-rose-700" };
@@ -111,9 +111,6 @@ export default function AgendaSalaView({ esAdmin, esJefe, ejecutivas = [], miEje
     } catch (er) { avisar(`No se pudo generar el archivo: ${er.message}`); }
     setExportando(false);
   }
-  async function copiar() {
-    try { await navigator.clipboard.writeText(textoAgenda(dia, delDia)); avisar("Agenda copiada"); } catch { avisar("No se pudo copiar"); }
-  }
 
   /* ------------------------------ vista agenda ------------------------------ */
   const lunes = lunesDe(dia);
@@ -131,8 +128,7 @@ export default function AgendaSalaView({ esAdmin, esJefe, ejecutivas = [], miEje
         {tab === "agenda" && (
           <div className="flex gap-2 flex-wrap">
             <button onClick={() => setExp({ periodo: "semana", alcance: "todas" })} className="h-11 px-4 rounded-xl border border-[#1E5AA8] text-[#1E5AA8] bg-white hover:bg-[#EAF1FF] inline-flex items-center gap-2 text-sm"><Download size={15} /> Descargar</button>
-            <button onClick={copiar} className="h-11 px-4 rounded-xl border border-[#1E5AA8] text-[#1E5AA8] bg-white hover:bg-[#EAF1FF] inline-flex items-center gap-2 text-sm"><Copy size={15} /> Copiar agenda del día</button>
-            <button onClick={() => abrir()} className="h-11 px-4 rounded-xl bg-[#1E5AA8] text-white hover:bg-[#174a8c] inline-flex items-center gap-2 text-sm"><Plus size={16} /> Agendar visita</button>
+            <button onClick={() => abrir()} className="h-11 px-4 rounded-xl bg-[#1E5AA8] text-white hover:bg-[#174a8c] inline-flex items-center gap-2 text-sm"><Plus size={16} /> Agendar o guardar visita</button>
           </div>
         )}
       </PageHeader>
