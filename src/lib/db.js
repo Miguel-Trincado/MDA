@@ -1098,3 +1098,33 @@ export async function fetchBitacoraAgente() {
   if (error) throw error;
   return data || [];
 }
+
+// ---------- Agenda sala piloto (migración v211) ----------
+export async function fetchAgendaSala(desde) {
+  let q = supabase.from("agenda_sala_piloto").select("*").order("fecha", { ascending: true }).order("hora", { ascending: true });
+  if (desde) q = q.gte("fecha", desde);
+  const { data, error } = await q;
+  if (error) throw error;
+  return (data || []).map(rowToObj);
+}
+// Crea (sin id) o actualiza (con id) una visita; devuelve la fila guardada.
+export async function guardarVisitaAgendaRemote(v) {
+  const row = { fecha: v.fecha, hora: v.hora, nombre: v.nombre, rut: v.rut || null, telefono: v.telefono || null, correo: v.correo || null, tipologia: v.tipologia || null, ejecutiva: v.ejecutiva || null, comentarios: v.comentarios || null, estado: v.estado || "Agendada", updated_at: new Date().toISOString() };
+  const q = v.id ? supabase.from("agenda_sala_piloto").update(row).eq("id", v.id) : supabase.from("agenda_sala_piloto").insert(row);
+  const { data, error } = await q.select().single();
+  if (error) throw error;
+  return rowToObj(data);
+}
+export async function eliminarVisitaAgendaRemote(id) {
+  const { error } = await supabase.from("agenda_sala_piloto").delete().eq("id", id);
+  if (error) throw error;
+}
+export async function fetchAgendaConfig() {
+  const { data, error } = await supabase.from("agenda_sala_config").select("config").eq("id", 1).maybeSingle();
+  if (error) throw error;
+  return data?.config || {};
+}
+export async function guardarAgendaConfigRemote(config) {
+  const { error } = await supabase.from("agenda_sala_config").upsert({ id: 1, config, updated_at: new Date().toISOString() }, { onConflict: "id" });
+  if (error) throw error;
+}

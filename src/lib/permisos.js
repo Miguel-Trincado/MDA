@@ -13,19 +13,22 @@ export const MENUS = [
   { key: "nominacion", label: "Nominación" },
   { key: "escrituracion", label: "Escrituración" },
   { key: "recaudacion", label: "Proyección de recaudación" },
+  { key: "agenda", label: "Agenda sala piloto" },
   { key: "carga", label: "Cargar archivo" },
   { key: "usuarios", label: "Usuarios" },
 ];
 
 const BASICOS = ["dashboard", "ejecutivo", "cotizador"];
+// Menús que ven todos los usuarios por defecto (se pueden apagar por persona en Usuarios).
+const PARA_TODOS = ["agenda"];
 
 export function permisosPorDefecto(rol) {
   const base = Object.fromEntries(MENUS.map((m) => [m.key, false]));
   if (rol === "admin") return Object.fromEntries(MENUS.map((m) => [m.key, true]));
   if (rol === "jefe") return { ...Object.fromEntries(MENUS.map((m) => [m.key, true])), miscomisiones: false, usuarios: false };
-  if (rol === "solo_ejecutivo") return base;
-  if (rol === "ejecutiva") return { ...base, ...Object.fromEntries(BASICOS.map((k) => [k, true])), miscomisiones: true };
-  return { ...base, ...Object.fromEntries(BASICOS.map((k) => [k, true])) };
+  if (rol === "solo_ejecutivo") return { ...base, ...Object.fromEntries(PARA_TODOS.map((k) => [k, true])) };
+  if (rol === "ejecutiva") return { ...base, ...Object.fromEntries([...BASICOS, ...PARA_TODOS].map((k) => [k, true])), miscomisiones: true };
+  return { ...base, ...Object.fromEntries([...BASICOS, ...PARA_TODOS].map((k) => [k, true])) };
 }
 
 // Permisos efectivos: lo guardado en la ficha manda sobre el perfil.
