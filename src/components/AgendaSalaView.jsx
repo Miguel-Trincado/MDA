@@ -72,17 +72,13 @@ export default function AgendaSalaView({ esAdmin, esJefe, ejecutivas = [], miEje
 
   async function guardar() {
     const e = {};
-    if (form.nombre.trim().split(/\s+/).length < 2) e.nombre = "Ingresa nombre y apellido";
-    if (form.rut && !rutValido(form.rut)) e.rut = "RUT inválido";
-    if (!form.rut) e.rut = "Ingresa el RUT";
-    if (form.telefono.replace(/\D/g, "").length < 9) e.telefono = "Teléfono incompleto";
-    if (form.correo && !/^\S+@\S+\.\S+$/.test(form.correo)) e.correo = "Correo inválido";
+    if (!form.nombre.trim()) e.nombre = "Ingresa el nombre del cliente";
     if (!form.hora) e.hora = "No hay horarios habilitados ese día";
     setErrs(e);
     if (Object.keys(e).length) return;
     if (dup && !dupOk) { setDupOk(true); return; }
     try {
-      const g = await guardarVisitaAgendaRemote({ ...form, rut: formatoRut(form.rut), nombre: form.nombre.trim(), telefono: form.telefono.trim(), correo: form.correo.trim(), comentarios: form.comentarios.trim() });
+      const g = await guardarVisitaAgendaRemote({ ...form, rut: rutValido(form.rut) ? formatoRut(form.rut) : form.rut.trim(), nombre: form.nombre.trim(), telefono: form.telefono.trim(), correo: form.correo.trim(), comentarios: form.comentarios.trim() });
       setVisitas((vs) => (form.id ? vs.map((v) => (v.id === g.id ? g : v)) : [...vs, g]));
       setDia(g.fecha); setForm(null); avisar(form.id ? "Visita actualizada" : "Visita agendada");
     } catch (er) { avisar(`No se pudo guardar: ${er.message}`); }
@@ -247,7 +243,7 @@ export default function AgendaSalaView({ esAdmin, esJefe, ejecutivas = [], miEje
                   {horasForm.map((h) => { const n = ocupados(visitas, form.fecha, h, form.id); return <option key={h} value={h}>{h}{n >= cfg.capacidad ? " (lleno)" : n ? ` (${n} agendada${n > 1 ? "s" : ""})` : ""}</option>; })}
                 </select><Err t={errs.hora} /></div>
               <div className="sm:col-span-2"><Lab>Nombre cliente</Lab><input className={`${inp} w-full`} placeholder="Nombre y apellidos" value={form.nombre} onChange={(e) => setForm({ ...form, nombre: e.target.value })} /><Err t={errs.nombre} /></div>
-              <div><Lab>RUT</Lab><input className={`${inp} w-full`} placeholder="12.345.678-9" value={form.rut} onChange={(e) => setForm({ ...form, rut: e.target.value })} onBlur={() => setForm((f) => ({ ...f, rut: formatoRut(f.rut) }))} /><Err t={errs.rut} /></div>
+              <div><Lab>RUT</Lab><input className={`${inp} w-full`} placeholder="12.345.678-9" value={form.rut} onChange={(e) => setForm({ ...form, rut: e.target.value })} onBlur={() => setForm((f) => ({ ...f, rut: rutValido(f.rut) ? formatoRut(f.rut) : f.rut }))} /><Err t={errs.rut} /></div>
               <div><Lab>Teléfono</Lab><input className={`${inp} w-full`} placeholder="+56 9 1234 5678" value={form.telefono} onChange={(e) => setForm({ ...form, telefono: e.target.value })} /><Err t={errs.telefono} /></div>
               <div className="sm:col-span-2"><Lab>Correo</Lab><input type="email" className={`${inp} w-full`} placeholder="cliente@correo.cl" value={form.correo} onChange={(e) => setForm({ ...form, correo: e.target.value })} /><Err t={errs.correo} /></div>
               <div><Lab>Tipología a visitar</Lab>
