@@ -227,7 +227,7 @@ export default function AgendaSalaView({ esAdmin, esJefe, ejecutivas = [], miEje
               <button disabled={exportando} onClick={() => descargar("xlsx")} className="flex-1 h-11 rounded-xl bg-[#1E5AA8] text-white hover:bg-[#174a8c] disabled:opacity-50 inline-flex items-center justify-center gap-2 text-sm"><FileSpreadsheet size={16} /> {exportando ? "Generando…" : "Excel"}</button>
               <button disabled={exportando} onClick={() => descargar("pdf")} className="flex-1 h-11 rounded-xl border border-[#1E5AA8] text-[#1E5AA8] bg-white hover:bg-[#EAF1FF] disabled:opacity-50 inline-flex items-center justify-center gap-2 text-sm"><FileText size={16} /> PDF</button>
             </div>
-            <button onClick={() => setExp(null)} className="mt-3 w-full text-xs text-stone-400 hover:text-stone-600">{form.id && !esMia(form) ? "Cerrar" : "Cancelar"}</button>
+            <button onClick={() => setExp(null)} className="mt-3 w-full text-xs text-stone-400 hover:text-stone-600">Cancelar</button>
           </div>
         </div>
       )}
@@ -261,7 +261,7 @@ export default function AgendaSalaView({ esAdmin, esJefe, ejecutivas = [], miEje
             {cupo >= cfg.capacidad && form.hora && <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 text-amber-800 text-[13px] px-3 py-2">Ojo: ya hay {cupo} visitas a las {form.hora}. El máximo por horario es {cfg.capacidad}.</div>}
             {dup && <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 text-amber-800 text-[13px] px-3 py-2">Este cliente ya tiene una visita ese día a las {dup.hora}.{dupOk ? " Presiona Guardar otra vez para agendarla igual." : ""}</div>}
             <div className="flex gap-2 justify-end mt-5">
-              <button onClick={() => setForm(null)} className="h-11 px-5 rounded-xl border border-[#1E5AA8] text-[#1E5AA8] bg-white hover:bg-[#EAF1FF] text-sm">Cancelar</button>
+              <button onClick={() => setForm(null)} className="h-11 px-5 rounded-xl border border-[#1E5AA8] text-[#1E5AA8] bg-white hover:bg-[#EAF1FF] text-sm">{form.id && !esMia(form) ? "Cerrar" : "Cancelar"}</button>
               {(!form.id || esMia(form)) && <button onClick={guardar} className="h-11 px-5 rounded-xl bg-[#1E5AA8] text-white hover:bg-[#174a8c] text-sm">Guardar</button>}
             </div>
           </div>
