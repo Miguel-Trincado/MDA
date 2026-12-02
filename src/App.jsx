@@ -450,7 +450,7 @@ function AppInner() {
         {view === "nominacion" && menus.nominacion && <NominacionView db={db} esAdmin={esAdmin} onIrEscrituracion={() => setView("escrituracion")} />}
         {view === "escrituracion" && menus.escrituracion && <EscrituracionView db={db} dbCrm={dbParaVista} menus={menus} esAdmin={esAdmin} esGestor={esAdmin || esJefe} miEjecutivo={miEjecutivo} usuario={authSession?.user?.email || ""} abrirClave={abrirClave} onAbierto={() => setAbrirClave("")} />}
         {view === "recaudacion" && menus.recaudacion && <RecaudacionView />}
-        {view === "agenda" && menus.agenda && <AgendaSalaView esAdmin={esAdmin} esJefe={esJefe} ejecutivas={nombresEjecutivos} miEjecutivo={miEjecutivo} tipologiasProyecto={tipologiasProyecto} />}
+        {view === "agenda" && menus.agenda && <AgendaSalaView email={authSession?.user?.email} esAdmin={esAdmin} esJefe={esJefe} ejecutivas={nombresEjecutivos} miEjecutivo={miEjecutivo} tipologiasProyecto={tipologiasProyecto} />}
         {view === "jefa" && menus.jefa && (
           <JefaView
             db={db}

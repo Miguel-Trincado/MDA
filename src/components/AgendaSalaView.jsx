@@ -20,7 +20,7 @@ const Card = ({ children, className = "" }) => <div className={`bg-white border 
 const Err = ({ t }) => <div className="text-xs text-rose-600 mt-0.5 min-h-[14px]">{t}</div>;
 const Lab = ({ children }) => <label className="block text-[11px] font-semibold text-stone-500 uppercase tracking-wide mb-1">{children}</label>;
 
-export default function AgendaSalaView({ esAdmin, esJefe, ejecutivas = [], miEjecutivo, tipologiasProyecto = [] }) {
+export default function AgendaSalaView({ esAdmin, esJefe, ejecutivas = [], miEjecutivo, tipologiasProyecto = [], email }) {
   const hoy = hoyChile();
   const puedeConfig = !!(esAdmin || esJefe);
   const [tab, setTab] = useState("agenda");
@@ -40,6 +40,7 @@ export default function AgendaSalaView({ esAdmin, esJefe, ejecutivas = [], miEje
 
   const norm = (x) => String(x || "").trim().toLowerCase();
   // Todas ven todas las visitas; solo editan las suyas (admin y jefes, todas).
+  const puedeEliminar = (email || "").toLowerCase() === "miguel.ts@gmail.com" || norm(miEjecutivo) === "sandra soto";
   const esMia = (v) => puedeConfig || (!!miEjecutivo && norm(v.ejecutiva) === norm(miEjecutivo));
   const puedeAgendar = puedeConfig || !!miEjecutivo;
   const avisar = (m) => { setAviso(m); clearTimeout(window.__agT); window.__agT = setTimeout(() => setAviso(""), 3500); };
@@ -60,8 +61,7 @@ export default function AgendaSalaView({ esAdmin, esJefe, ejecutivas = [], miEje
 
   /* ------------------------------ guardar visita ------------------------------ */
   function abrir(v) {
-    if (!puedeAgendar) { avisar("Tu usuario no está vinculado a una ejecutiva; pide al administrador que lo vincule en Usuarios."); return; }
-    if (v && !esMia(v)) { avisar("Solo puedes editar tus propias visitas."); return; }
+    if (!v && !puedeAgendar) { avisar("Tu usuario no está vinculado a una ejecutiva; pide al administrador que lo vincule en Usuarios."); return; }
     const libre = slotsHoy.find((h) => ocupados(visitas, dia, h) < cfg.capacidad) || slotsHoy[0] || "";
     setForm(v ? { ...v, rut: v.rut || "", telefono: v.telefono || "", correo: v.correo || "", comentarios: v.comentarios || "" } : { fecha: dia, hora: libre, nombre: "", rut: "", telefono: "", correo: "", tipologia: tipologiasProyecto[0] || "", ejecutiva: miEjecutivo || (puedeConfig ? ejecutivas[0] : "") || "", comentarios: "", estado: "Agendada" });
     setErrs({}); setDupOk(false);
@@ -89,6 +89,7 @@ export default function AgendaSalaView({ esAdmin, esJefe, ejecutivas = [], miEje
     try { await guardarVisitaAgendaRemote({ ...v, estado }); } catch (er) { avisar(`No se pudo guardar: ${er.message}`); cargar(); }
   }
   async function eliminar(v) {
+    if (!puedeEliminar) return;
     if (!window.confirm(`¿Eliminar la visita de ${v.nombre}?`)) return;
     try { await eliminarVisitaAgendaRemote(v.id); setVisitas((vs) => vs.filter((x) => x.id !== v.id)); avisar("Visita eliminada"); } catch (er) { avisar(`No se pudo eliminar: ${er.message}`); }
   }
@@ -188,7 +189,7 @@ export default function AgendaSalaView({ esAdmin, esJefe, ejecutivas = [], miEje
                     : lista.map((v) => (
                       <tr key={v.id} className="hover:bg-[#FAFBFE]">
                         <td className="px-2 py-2 border-b border-[#F3F5FA] font-display font-bold text-[#13234A] whitespace-nowrap align-top">{v.hora}</td>
-                        <td className="px-2 py-2 border-b border-[#F3F5FA] font-semibold align-top">{v.nombre}</td>
+                        <td className="px-2 py-2 border-b border-[#F3F5FA] font-semibold align-top"><button onClick={() => abrir(v)} className="text-left hover:underline hover:text-[#1E5AA8]" title="Ver ficha">{v.nombre}</button></td>
                         <td className="px-2 py-2 border-b border-[#F3F5FA] text-[13px] whitespace-nowrap align-top">{v.rut}</td>
                         <td className="px-2 py-2 border-b border-[#F3F5FA] text-[13px] whitespace-nowrap align-top">{v.telefono}</td>
                         <td className="px-2 py-2 border-b border-[#F3F5FA] text-xs text-stone-500 align-top">{v.correo}</td>
@@ -196,7 +197,7 @@ export default function AgendaSalaView({ esAdmin, esJefe, ejecutivas = [], miEje
                         <td className="px-2 py-2 border-b border-[#F3F5FA] text-[13px] align-top">{v.ejecutiva}</td>
                         <td className="px-2 py-2 border-b border-[#F3F5FA] text-xs text-stone-500 max-w-[220px] align-top">{v.comentarios || "—"}</td>
                         <td className="px-2 py-2 border-b border-[#F3F5FA] align-top"><select value={v.estado} disabled={!esMia(v)} onChange={(e) => cambiarEstado(v, e.target.value)} className={`h-7 text-[11px] font-semibold rounded-full px-2 border-0 outline-none ${COLOR_ESTADO[v.estado] || ""}`}>{ESTADOS.map((e) => <option key={e}>{e}</option>)}</select></td>
-                        <td className="px-2 py-2 border-b border-[#F3F5FA] align-top">{esMia(v) ? <div className="flex gap-1.5 justify-end"><button onClick={() => abrir(v)} className="h-7 px-2.5 text-xs rounded-lg border border-[#D5DDEE] bg-white hover:bg-[#F6F8FC]">Editar</button><button onClick={() => eliminar(v)} className="h-7 px-2 text-xs rounded-lg border border-[#D5DDEE] bg-white hover:bg-rose-50 text-rose-600" title="Eliminar"><X size={13} /></button></div> : <div className="text-[11px] text-stone-400 text-right whitespace-nowrap">solo lectura</div>}</td>
+                        <td className="px-2 py-2 border-b border-[#F3F5FA] align-top">{esMia(v) ? <div className="flex gap-1.5 justify-end"><button onClick={() => abrir(v)} className="h-7 px-2.5 text-xs rounded-lg border border-[#D5DDEE] bg-white hover:bg-[#F6F8FC]">Editar</button>{puedeEliminar && <button onClick={() => eliminar(v)} className="h-7 px-2 text-xs rounded-lg border border-[#D5DDEE] bg-white hover:bg-rose-50 text-rose-600" title="Eliminar"><X size={13} /></button>}</div> : <div className="flex gap-1.5 justify-end"><button onClick={() => abrir(v)} className="h-7 px-2.5 text-xs rounded-lg border border-[#D5DDEE] bg-white hover:bg-[#F6F8FC]">Ver</button></div>}</td>
                       </tr>
                     ))}
                 </tbody>
@@ -226,7 +227,7 @@ export default function AgendaSalaView({ esAdmin, esJefe, ejecutivas = [], miEje
               <button disabled={exportando} onClick={() => descargar("xlsx")} className="flex-1 h-11 rounded-xl bg-[#1E5AA8] text-white hover:bg-[#174a8c] disabled:opacity-50 inline-flex items-center justify-center gap-2 text-sm"><FileSpreadsheet size={16} /> {exportando ? "Generando…" : "Excel"}</button>
               <button disabled={exportando} onClick={() => descargar("pdf")} className="flex-1 h-11 rounded-xl border border-[#1E5AA8] text-[#1E5AA8] bg-white hover:bg-[#EAF1FF] disabled:opacity-50 inline-flex items-center justify-center gap-2 text-sm"><FileText size={16} /> PDF</button>
             </div>
-            <button onClick={() => setExp(null)} className="mt-3 w-full text-xs text-stone-400 hover:text-stone-600">Cancelar</button>
+            <button onClick={() => setExp(null)} className="mt-3 w-full text-xs text-stone-400 hover:text-stone-600">{form.id && !esMia(form) ? "Cerrar" : "Cancelar"}</button>
           </div>
         </div>
       )}
@@ -234,7 +235,8 @@ export default function AgendaSalaView({ esAdmin, esJefe, ejecutivas = [], miEje
       {form && (
         <div className="fixed inset-0 z-50 bg-[#13234A]/45 flex items-center justify-center p-4" onMouseDown={(e) => e.target === e.currentTarget && setForm(null)}>
           <div className="bg-white rounded-2xl max-w-[640px] w-full max-h-[92vh] overflow-auto p-6">
-            <div className="font-display text-xl text-[#13234A] mb-4">{form.id ? "Editar visita" : "Agendar visita"}</div>
+            <div className="font-display text-xl text-[#13234A] mb-4">{form.id ? (esMia(form) ? "Editar visita" : "Ficha de la visita") : "Agendar visita"}</div>
+            <fieldset disabled={!!form.id && !esMia(form)} className="min-w-0 border-0 p-0 m-0">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div><Lab>Fecha</Lab><input type="date" className={`${inp} w-full`} value={form.fecha} onChange={(e) => { const f = e.target.value; const hs = slotsDelDia(cfg, f); setForm({ ...form, fecha: f, hora: hs.includes(form.hora) ? form.hora : hs.find((h) => ocupados(visitas, f, h, form.id) < cfg.capacidad) || hs[0] || "" }); }} /></div>
               <div><Lab>Hora</Lab>
@@ -255,11 +257,12 @@ export default function AgendaSalaView({ esAdmin, esJefe, ejecutivas = [], miEje
               <div><Lab>Ejecutiva</Lab><select className={`${inp} w-full disabled:bg-[#F6F8FC]`} disabled={!puedeConfig} value={form.ejecutiva} onChange={(e) => setForm({ ...form, ejecutiva: e.target.value })}>{[...new Set([form.ejecutiva, ...ejecutivas].filter(Boolean))].map((e) => <option key={e}>{e}</option>)}</select></div>
               <div className="sm:col-span-2"><Lab>Comentarios</Lab><textarea className="w-full h-[70px] px-2.5 py-2 text-sm rounded-lg border border-[#D5DDEE] outline-none focus:border-[#1E5AA8] resize-y" placeholder="Ej: viene con su pareja, busca subsidio DS19…" value={form.comentarios} onChange={(e) => setForm({ ...form, comentarios: e.target.value })} /></div>
             </div>
+            </fieldset>
             {cupo >= cfg.capacidad && form.hora && <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 text-amber-800 text-[13px] px-3 py-2">Ojo: ya hay {cupo} visitas a las {form.hora}. El máximo por horario es {cfg.capacidad}.</div>}
             {dup && <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 text-amber-800 text-[13px] px-3 py-2">Este cliente ya tiene una visita ese día a las {dup.hora}.{dupOk ? " Presiona Guardar otra vez para agendarla igual." : ""}</div>}
             <div className="flex gap-2 justify-end mt-5">
               <button onClick={() => setForm(null)} className="h-11 px-5 rounded-xl border border-[#1E5AA8] text-[#1E5AA8] bg-white hover:bg-[#EAF1FF] text-sm">Cancelar</button>
-              <button onClick={guardar} className="h-11 px-5 rounded-xl bg-[#1E5AA8] text-white hover:bg-[#174a8c] text-sm">Guardar</button>
+              {(!form.id || esMia(form)) && <button onClick={guardar} className="h-11 px-5 rounded-xl bg-[#1E5AA8] text-white hover:bg-[#174a8c] text-sm">Guardar</button>}
             </div>
           </div>
         </div>
