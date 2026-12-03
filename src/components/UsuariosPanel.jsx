@@ -12,7 +12,7 @@ import { Panel, Field, PageHeader, Avatar } from "./Shared";
 const esRolEjec = (r) => r === "ejecutiva" || r === "solo_ejecutivo";
 const PERFILES = [
   { value: "ejecutiva", label: "Ejecutivo" },
-  { value: "solo_ejecutivo", label: "Solo ejecutivo" },
+  { value: "solo_ejecutivo", label: "Administrativo" },
   { value: "jefe", label: "Jefe de ventas" },
   { value: "admin", label: "Administrador" },
 ];

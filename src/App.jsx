@@ -5,21 +5,24 @@ import { EJECUTIVOS } from "./lib/constants";
 import Sidebar from "./components/Sidebar";
 import SiteGate from "./components/SiteGate";
 import { puedeVer } from "./lib/permisos";
-import EjecutivoView from "./components/EjecutivoView";
-import JefaView from "./components/JefaView";
-import ReporteEjecutivoView from "./components/ReporteEjecutivoView";
-const CargaPage = lazy(() => import("./components/CargaPage"));
-const Cotizador = lazy(() => import("./components/Cotizador"));
-const Comisiones = lazy(() => import("./components/Comisiones"));
-const MisComisiones = lazy(() => import("./components/MisComisiones"));
-const NominacionView = lazy(() => import("./components/NominacionView"));
-const EscrituracionView = lazy(() => import("./components/EscrituracionView"));
-const AgenteFlotante = lazy(() => import("./components/AgenteFlotante"));
-const RecaudacionView = lazy(() => import("./components/RecaudacionView"));
-const AgendaSalaView = lazy(() => import("./components/AgendaSalaView"));
-const MetasView = lazy(() => import("./components/MetasView"));
-const UsuariosPanel = lazy(() => import("./components/UsuariosPanel"));
-const CuotasPagos = lazy(() => import("./components/CuotasPagos"));
+import ErrorBoundary from "./components/ErrorBoundary";
+// Si el archivo de un módulo no carga (red lenta o sitio recién actualizado) se reintenta antes de fallar.
+const reintentar = (f, n = 2) => f().catch((e) => (n > 0 ? new Promise((ok) => setTimeout(ok, 600)).then(() => reintentar(f, n - 1)) : Promise.reject(e)));
+const EjecutivoView = lazy(() => reintentar(() => import("./components/EjecutivoView")));
+const JefaView = lazy(() => reintentar(() => import("./components/JefaView")));
+const ReporteEjecutivoView = lazy(() => reintentar(() => import("./components/ReporteEjecutivoView")));
+const CargaPage = lazy(() => reintentar(() => import("./components/CargaPage")));
+const Cotizador = lazy(() => reintentar(() => import("./components/Cotizador")));
+const Comisiones = lazy(() => reintentar(() => import("./components/Comisiones")));
+const MisComisiones = lazy(() => reintentar(() => import("./components/MisComisiones")));
+const NominacionView = lazy(() => reintentar(() => import("./components/NominacionView")));
+const EscrituracionView = lazy(() => reintentar(() => import("./components/EscrituracionView")));
+const AgenteFlotante = lazy(() => reintentar(() => import("./components/AgenteFlotante")));
+const RecaudacionView = lazy(() => reintentar(() => import("./components/RecaudacionView")));
+const AgendaSalaView = lazy(() => reintentar(() => import("./components/AgendaSalaView")));
+const MetasView = lazy(() => reintentar(() => import("./components/MetasView")));
+const UsuariosPanel = lazy(() => reintentar(() => import("./components/UsuariosPanel")));
+const CuotasPagos = lazy(() => reintentar(() => import("./components/CuotasPagos")));
 import { useMiPerfil } from "./lib/useMiPerfil";
 import { useAuthSession } from "./lib/useAuthSession";
 import { UfProvider } from "./lib/uf";
@@ -254,12 +257,15 @@ function AppInner() {
   // quedaba desactualizada hasta recargar. Se refresca sola, sin pantalla
   // de carga, al volver a la pestaña (si pasó más de 1 min) y cada 5 min.
   const ultimaLectura = useRef(Date.now());
+  const ultimoAval = useRef(Date.now());
   useEffect(() => {
     if (!desbloqueado) return undefined;
     ultimaLectura.current = Date.now();
     async function refrescar() {
       try {
-        const [data] = await Promise.all([fetchDatosBase(), cargarAval()]);
+        const pesado = Date.now() - ultimoAval.current > 15 * 60 * 1000;
+        const [data] = await Promise.all([fetchDatosBase(), pesado ? cargarAval() : null]);
+        if (pesado) ultimoAval.current = Date.now();
         ultimaLectura.current = Date.now();
         setDb((d) => ({ ...d, ...data }));
       } catch (e) {
@@ -418,11 +424,12 @@ function AppInner() {
         menus={menus}
         esAdmin={esAdmin}
         email={authSession?.user?.email}
-        perfilLabel={esAdmin ? "Administrador" : esJefe ? "Jefe de ventas" : esEjecutiva ? `${rol === "solo_ejecutivo" ? "Solo ejecutivo" : "Ejecutivo"}${miEjecutivo ? " · " + miEjecutivo : ""}` : ""}
+        perfilLabel={esAdmin ? "Administrador" : esJefe ? "Jefe de ventas" : esEjecutiva ? `${rol === "solo_ejecutivo" ? "Administrativo" : "Ejecutivo"}${miEjecutivo ? " · " + miEjecutivo : ""}` : ""}
         onLogout={handleLogoutCompleto}
         cargas={db.cargas}
       />
       <div className="flex-1 min-w-0 pt-14 lg:pt-0 app-main">
+        <ErrorBoundary resetKey={view}>
         <Suspense fallback={<div className="p-10 text-sm text-stone-500">Cargando…</div>}>
         {view === "dashboard" && menus.dashboard && <ReporteEjecutivoView db={dbParaVista} onUpload={uploadMaestro} />}
         {view === "ejecutivo" && menus.ejecutivo && <EjecutivoView db={dbParaVista} onSave={saveGestion} onRevisado={markRevisado} ejecutivoFijo={esEjecutiva ? miEjecutivo : undefined} />}
@@ -460,8 +467,11 @@ function AppInner() {
             onRevisado={markRevisado}
           />
         )}
-        {authSession && menus.escrituracion && <AgenteFlotante db={db} dbCrm={dbParaVista} menus={menus} esAdmin={esAdmin} esGestor={esAdmin || esJefe} miEjecutivo={miEjecutivo} usuario={authSession?.user?.email || ""} onAbrir={(k) => { setAbrirClave(k); setView("escrituracion"); }} />}
         </Suspense>
+        </ErrorBoundary>
+        <ErrorBoundary silencioso><Suspense fallback={null}>
+        {authSession && menus.escrituracion && <AgenteFlotante db={db} dbCrm={dbParaVista} menus={menus} esAdmin={esAdmin} esGestor={esAdmin || esJefe} miEjecutivo={miEjecutivo} usuario={authSession?.user?.email || ""} onAbrir={(k) => { setAbrirClave(k); setView("escrituracion"); }} />}
+        </Suspense></ErrorBoundary>
       </div>
       <EditorDiseno puedeEditar={esAdmin} />
     </div>
