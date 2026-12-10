@@ -115,7 +115,7 @@ export default function EjecutivoView({ db, onSave, onRevisado, embedded, ejecut
               <button
                 key={e}
                 onClick={() => setNombre(e)}
-                className="rounded-full border border-stone-300 bg-white hover:bg-[#0F3D66] hover:border-[#0F3D66] hover:text-white px-4 py-2 text-sm font-medium transition-colors"
+                className="rounded-full border border-stone-300 bg-white hover:bg-[#1E5AA8] hover:border-[#1E5AA8] hover:text-white px-4 py-2 text-sm font-medium transition-colors"
               >
                 {e}
               </button>
@@ -143,8 +143,8 @@ export default function EjecutivoView({ db, onSave, onRevisado, embedded, ejecut
               className="text-xs border border-stone-300 rounded-full px-4 py-1.5 w-72 focus:outline-none focus:border-[#1E5AA8]"
             />
           </div>
-          <div className="border border-stone-200 rounded-xl bg-white shadow-sm max-h-[420px] overflow-y-auto">
-            <div className="hidden md:grid grid-cols-[0.8fr_1.4fr_1fr_1.1fr_0.9fr_0.9fr_0.9fr] gap-2 px-4 py-2 text-[10px] text-[#0F3D66] uppercase tracking-wide font-semibold bg-stone-100 sticky top-0">
+          <div className="border border-[#E3EAF7] rounded-[18px] bg-white shadow-sm overflow-hidden max-h-[420px] overflow-y-auto">
+            <div className="hidden md:grid grid-cols-[0.8fr_1.4fr_1fr_1.1fr_0.9fr_0.9fr_0.9fr] gap-2 px-4 py-2 text-[10px] text-white uppercase tracking-wide font-semibold bg-[#0F2F5C] sticky top-0">
               <span>Opp</span>
               <span>Cliente</span>
               <span>RUT</span>
@@ -271,7 +271,7 @@ export default function EjecutivoView({ db, onSave, onRevisado, embedded, ejecut
       </div>
 
       {filtrados.length > 0 && (
-        <div className="hidden md:grid grid-cols-[1.4fr_0.9fr_0.7fr_0.9fr_0.9fr_0.9fr_1.3fr] gap-2 px-5 py-3 text-[11px] text-[#0F3D66] uppercase tracking-wide font-semibold bg-stone-100 border border-b-0 border-stone-200 rounded-t-xl">
+        <div className="hidden md:grid grid-cols-[1.4fr_0.9fr_0.7fr_0.9fr_0.9fr_0.9fr_1.3fr] gap-2 px-5 py-3 text-[11px] text-white uppercase tracking-wide font-semibold bg-[#0F2F5C] border border-b-0 border-[#0F2F5C] rounded-t-xl">
           <span>Cliente</span>
           <span>RUT</span>
           <span>Estado</span>

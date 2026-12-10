@@ -468,7 +468,7 @@ export default function Cotizador({ db, puedeEliminar = true }) {
 
       {/* Paso 1: cliente */}
       <Panel className="mb-4">
-        <div className="text-xs text-stone-400 uppercase tracking-wide mb-2">1. Elige el cliente</div>
+        <div className="flex items-center gap-2.5 mb-3"><span className="w-7 h-7 rounded-[10px] bg-gradient-to-br from-[#2F7BE0] to-[#1E5AA8] text-white text-sm font-semibold flex items-center justify-center shadow-sm">1</span><span className="text-xs text-[#1E5AA8] uppercase tracking-[0.1em] font-semibold">Elige el cliente</span></div>
         {cliente ? (
           <div className="flex items-center justify-between flex-wrap gap-2">
             <div>
@@ -543,7 +543,7 @@ export default function Cotizador({ db, puedeEliminar = true }) {
       {/* Paso 2: unidad */}
       {cliente && (
         <Panel className="mb-4">
-          <div className="text-xs text-stone-400 uppercase tracking-wide mb-2">2. Elige la unidad</div>
+          <div className="flex items-center gap-2.5 mb-3"><span className="w-7 h-7 rounded-[10px] bg-gradient-to-br from-[#2F7BE0] to-[#1E5AA8] text-white text-sm font-semibold flex items-center justify-center shadow-sm">2</span><span className="text-xs text-[#1E5AA8] uppercase tracking-[0.1em] font-semibold">Elige la unidad</span></div>
           {unidad ? (
             <div className="flex items-center justify-between flex-wrap gap-2">
               <div className="text-sm">
@@ -618,7 +618,7 @@ export default function Cotizador({ db, puedeEliminar = true }) {
       {/* Paso 3: estacionamiento (opcional) */}
       {unidad && (
         <Panel className="mb-4">
-          <div className="text-xs text-stone-400 uppercase tracking-wide mb-2">3. Agrega un estacionamiento (opcional)</div>
+          <div className="flex items-center gap-2.5 mb-3"><span className="w-7 h-7 rounded-[10px] bg-gradient-to-br from-[#2F7BE0] to-[#1E5AA8] text-white text-sm font-semibold flex items-center justify-center shadow-sm">3</span><span className="text-xs text-[#1E5AA8] uppercase tracking-[0.1em] font-semibold">Agrega un estacionamiento (opcional)</span></div>
           {estacionamiento ? (
             <div className="flex items-center justify-between flex-wrap gap-2">
               <div className="text-sm">
@@ -652,7 +652,7 @@ export default function Cotizador({ db, puedeEliminar = true }) {
       {unidad && (
         <>
           <Panel className="mb-4">
-            <div className="text-xs text-stone-400 uppercase tracking-wide mb-3">4. Financiamiento</div>
+            <div className="flex items-center gap-2.5 mb-3"><span className="w-7 h-7 rounded-[10px] bg-gradient-to-br from-[#2F7BE0] to-[#1E5AA8] text-white text-sm font-semibold flex items-center justify-center shadow-sm">4</span><span className="text-xs text-[#1E5AA8] uppercase tracking-[0.1em] font-semibold">Financiamiento</span></div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
               <Field label="Precio lista (UF)">
                 <div className="ipt bg-stone-50 font-semibold text-[#0F3D66]">{currency(precioListaUF)}</div>

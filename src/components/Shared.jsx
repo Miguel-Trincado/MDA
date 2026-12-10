@@ -139,7 +139,7 @@ export function KpiCard({ label, value, sub, small, tone = "blue", icon: Icon, d
 
 export function Panel({ title, children, className = "", bid, grupo, orden, span = 30 }) {
   const panel = (
-    <div className={`bg-white border border-[#EEF1F8] rounded-2xl shadow-card p-5 ${bid ? "overflow-hidden" : ""} ${className}`}>
+    <div className={`bg-white border border-[#E3EAF7] rounded-[18px] shadow-card p-5 ${bid ? "overflow-hidden" : ""} ${className}`}>
       {title && <div className="font-display text-lg text-[#13234A] mb-3">{typeof title === "string" ? <T>{title}</T> : title}</div>}
       {children}
     </div>

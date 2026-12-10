@@ -6,6 +6,7 @@ import {
 import { Avatar } from "./Shared";
 import { useLayout } from "../lib/layout";
 import { TorreMenu } from "./Decor";
+import logoMda from "../assets/logo-mda-blanco.png";
 import { NOMBRE_APP } from "../demo/modo";
 
 const ICONS = {
@@ -75,7 +76,7 @@ export default function Sidebar({ movilAbierto, onCerrarMovil, active, onChange,
       } lg:translate-x-0 ${colapsado ? "lg:w-[68px]" : "lg:w-[236px]"}`}
     >
       <div className="relative flex items-center justify-between px-4 h-20">
-        <img src="/logo-mda-blanco.png" alt="MDA Inmobiliaria" className={`h-auto ${colapsado ? "lg:w-10 w-[150px]" : "w-[150px]"}`} />
+        <img src={logoMda} alt="MDA Inmobiliaria" className={`h-auto ${colapsado ? "lg:w-10 w-[150px]" : "w-[150px]"}`} />
         <button onClick={onCerrarMovil} className="lg:hidden text-white/70 p-1 rounded-md hover:bg-white/10" aria-label="Cerrar menú"><X size={20} /></button>
         <button
           onClick={() => setColapsado((v) => !v)}
