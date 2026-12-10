@@ -160,12 +160,6 @@ export default function EjecutivoView({ db, onSave, onRevisado, embedded, ejecut
       <div className={embedded ? "" : PAGE_CLASS}>
         {!embedded && <PageHeader title="Ejecutivo" subtitle="Gestión de cartera · elige un ejecutivo para ver su cartera" />}
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
-          <KpiCard label="Clientes en cartera" value={todos.length} icon={Users} tone="blue" serie={serieMeses(fechasPorRut, todos.map((g) => g.rut))} />
-          <KpiCard label="Activos" value={delEstado("Activo").length} icon={CheckCircle2} tone="green" serie={serieMeses(fechasPorRut, delEstado("Activo").map((g) => g.rut))} />
-          <KpiCard label="Pendientes" value={pend.length} icon={Clock} tone="amber" serie={serieMeses(fechasPorRut, pend.map((g) => g.rut))} />
-          <KpiCard label="Promesados" value={delEstado("Promesado").length} icon={Handshake} tone="purple" serie={serieMeses(fechasPorRut, delEstado("Promesado").map((g) => g.rut))} />
-        </div>
 
         <div className="bg-white border border-[#E3EAF7] rounded-[18px] shadow-card px-5 py-4 mb-4 flex flex-wrap items-center gap-3">
           <span className="text-[11px] text-stone-400 uppercase tracking-[0.1em] font-semibold">Gestión de cartera</span>
@@ -307,12 +301,6 @@ export default function EjecutivoView({ db, onSave, onRevisado, embedded, ejecut
         </div>
       )}
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
-        <KpiCard label="Clientes en cartera" value={clientes.length} icon={Users} tone="blue" serie={serieMeses(fechasPorRut, clientes.map((g) => g.rut))} />
-        <KpiCard label="Activos" value={clientes.filter((g) => g.estado === "Activo").length} icon={CheckCircle2} tone="green" serie={serieMeses(fechasPorRut, clientes.filter((g) => g.estado === "Activo").map((g) => g.rut))} />
-        <KpiCard label="Pendientes" value={clientes.filter((g) => !!g.fechaProximaAccion && g.fechaProximaAccion < todayISO()).length} icon={Clock} tone="amber" serie={serieMeses(fechasPorRut, clientes.filter((g) => !!g.fechaProximaAccion && g.fechaProximaAccion < todayISO()).map((g) => g.rut))} />
-        <KpiCard label="Promesados" value={clientes.filter((g) => g.estado === "Promesado").length} icon={Handshake} tone="purple" serie={serieMeses(fechasPorRut, clientes.filter((g) => g.estado === "Promesado").map((g) => g.rut))} />
-      </div>
 
       <div className="bg-white border border-[#E3EAF7] rounded-[18px] shadow-card px-5 py-4 mb-4 flex flex-wrap items-center gap-3">
         <span className="text-[11px] text-stone-400 uppercase tracking-[0.1em] font-semibold">Gestión de cartera</span>

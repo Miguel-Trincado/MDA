@@ -466,26 +466,6 @@ export default function Cotizador({ db, puedeEliminar = true }) {
       </div>
       <ComercialBar />
 
-      {(() => {
-        const hoyIso = new Date().toISOString().slice(0, 10);
-        const mesIso = hoyIso.slice(0, 7);
-        const iso = (c) => String(c.createdAt || "").slice(0, 10);
-        const meses = [];
-        for (let i = 7; i >= 0; i--) { const d = new Date(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - i); meses.push(d.toISOString().slice(0, 7)); }
-        const serie = (arr) => meses.map((m) => ({ v: arr.filter((c) => iso(c).startsWith(m)).length }));
-        const delMes = todasSimulaciones.filter((c) => iso(c).startsWith(mesIso));
-        const hoyL = todasSimulaciones.filter((c) => iso(c) === hoyIso);
-        const clientes = new Set(todasSimulaciones.map((c) => c.rutCliente).filter(Boolean));
-        return (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
-            <KpiCard label="Simulaciones" value={todasSimulaciones.length} icon={Calculator} tone="blue" serie={serie(todasSimulaciones)} />
-            <KpiCard label="Hoy" value={hoyL.length} icon={CalendarCheck} tone="green" serie={serie(hoyL)} />
-            <KpiCard label="Este mes" value={delMes.length} icon={CalendarDays} tone="amber" serie={serie(delMes)} />
-            <KpiCard label="Clientes simulados" value={clientes.size} icon={Users} tone="purple" />
-          </div>
-        );
-      })()}
-
       {error && <div className="mb-4 border border-rose-300 bg-rose-50 text-rose-800 text-sm px-3 py-2">{error}</div>}
 
       {/* Paso 1: cliente */}

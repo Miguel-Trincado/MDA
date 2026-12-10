@@ -113,7 +113,6 @@ export default function AgendaSalaView({ esAdmin, esJefe, ejecutivas = [], miEje
   const lunes = lunesDe(dia);
   const conf = delDia.filter((v) => v.estado === "Confirmada").length;
   const porTip = tipologias.map((t) => [t, delDia.filter((v) => v.tipologia === t).length]).filter((x) => x[1]).map((x) => `${x[0]}: ${x[1]}`).join(" · ") || "–";
-  const topTip = tipologias.map((t) => [t, delDia.filter((v) => v.tipologia === t).length]).sort((a, b) => b[1] - a[1])[0];
   const libres = slotsHoy.filter((h) => ocupados(visitas, dia, h) < cfg.capacidad).length;
   const t = q.trim().toLowerCase();
   const lista = delDia.filter((v) => (!fEj || v.ejecutiva === fEj) && (!fTip || v.tipologia === fTip) && (!t || [v.nombre, v.rut, v.telefono].join(" ").toLowerCase().includes(t) || (limpiaRut(t).length > 2 && limpiaRut(v.rut).toLowerCase().includes(limpiaRut(t).toLowerCase()))));
@@ -143,12 +142,6 @@ export default function AgendaSalaView({ esAdmin, esJefe, ejecutivas = [], miEje
         <Horarios cfg={cfg} onGuardado={(c) => { setCfg(cfgAgenda(c)); avisar("Horarios guardados"); }} avisar={avisar} hoy={hoy} />
       ) : (
         <div className="flex flex-col gap-4">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <KpiCard label="Visitas del día" value={delDia.length} icon={CalendarDays} tone="blue" />
-            <KpiCard label="Confirmadas" value={conf} sub={delDia.length ? `${Math.round((conf / delDia.length) * 100)}%` : ""} icon={CheckCircle2} tone="green" />
-            <KpiCard label="Horarios libres" value={libres} icon={Clock} tone="amber" />
-            <KpiCard label="Tipología más visitada" value={topTip && topTip[1] ? topTip[0] : "–"} small icon={Home} tone="purple" />
-          </div>
           <div className="flex items-center gap-2 flex-wrap">
             <button className="w-9 h-9 rounded-lg border border-[#D5DDEE] bg-white inline-flex items-center justify-center hover:bg-[#F6F8FC]" title="Semana anterior" onClick={() => setDia(sumaDias(dia, -7))}><ChevronLeft size={16} /></button>
             <div className="font-display text-xl text-[#13234A] min-w-[250px] text-center capitalize">{nombreDia(dia)}</div>
