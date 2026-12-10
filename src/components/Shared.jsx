@@ -1,4 +1,5 @@
 import { SkylineBanner } from "./Decor";
+import { ComercialBar } from "./ComercialTabs";
 import { useState } from "react";
 import { Info } from "lucide-react";
 import { Area, AreaChart, ResponsiveContainer } from "recharts";
@@ -171,6 +172,7 @@ export const PAGE_CLASS = "w-full max-w-6xl mx-auto px-5 pt-4 pb-6";
 // Comisiones), para que todas las pantallas compartan la misma jerarquía.
 export function PageHeader({ title, subtitle, children }) {
   return (
+    <>
     <div className="pg-banner flex items-start justify-between flex-wrap gap-4">
       <SkylineBanner />
       <div className="flex-1 min-w-[200px] pg-title">
@@ -181,6 +183,8 @@ export function PageHeader({ title, subtitle, children }) {
       {children}
       <UfChip />
     </div>
+    <ComercialBar />
+    </>
   );
 }
 

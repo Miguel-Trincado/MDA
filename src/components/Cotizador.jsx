@@ -1,4 +1,5 @@
 import { SkylineBanner } from "./Decor";
+import { ComercialBar } from "./ComercialTabs";
 import UfChip from "./UfChip";
 import { T } from "../lib/layout";
 import { useState, useEffect, useMemo, useRef } from "react";
@@ -463,6 +464,7 @@ export default function Cotizador({ db, puedeEliminar = true }) {
         </div>
         <UfChip />
       </div>
+      <ComercialBar />
 
       {(() => {
         const hoyIso = new Date().toISOString().slice(0, 10);

@@ -1,4 +1,5 @@
 import { SkylineBanner } from "./Decor";
+import { ComercialBar } from "./ComercialTabs";
 import UfChip from "./UfChip";
 import { T } from "../lib/layout";
 import { useState, useMemo } from "react";
@@ -152,17 +153,28 @@ export default function EjecutivoView({ db, onSave, onRevisado, embedded, ejecut
   }, [todasLasOpp, buscarTodos]);
 
   if (!nombre) {
+    const todos = Object.values(db.gestion || {});
+    const pend = todos.filter((g) => !!g.fechaProximaAccion && g.fechaProximaAccion < todayISO());
+    const delEstado = (e) => todos.filter((g) => g.estado === e);
     return (
       <div className={embedded ? "" : PAGE_CLASS}>
-        {!embedded && <PageHeader title="Ejecutivo" subtitle="Gestión de cartera" />}
-        <Panel>
-          <div className="text-xs text-stone-400 uppercase tracking-wide mb-3">Gestión de cartera</div>
+        {!embedded && <PageHeader title="Ejecutivo" subtitle="Gestión de cartera · elige un ejecutivo para ver su cartera" />}
+
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
+          <KpiCard label="Clientes en cartera" value={todos.length} icon={Users} tone="blue" serie={serieMeses(fechasPorRut, todos.map((g) => g.rut))} />
+          <KpiCard label="Activos" value={delEstado("Activo").length} icon={CheckCircle2} tone="green" serie={serieMeses(fechasPorRut, delEstado("Activo").map((g) => g.rut))} />
+          <KpiCard label="Pendientes" value={pend.length} icon={Clock} tone="amber" serie={serieMeses(fechasPorRut, pend.map((g) => g.rut))} />
+          <KpiCard label="Promesados" value={delEstado("Promesado").length} icon={Handshake} tone="purple" serie={serieMeses(fechasPorRut, delEstado("Promesado").map((g) => g.rut))} />
+        </div>
+
+        <div className="bg-white border border-[#E3EAF7] rounded-[18px] shadow-card px-5 py-4 mb-4 flex flex-wrap items-center gap-3">
+          <span className="text-[11px] text-stone-400 uppercase tracking-[0.1em] font-semibold">Gestión de cartera</span>
           <div className="flex flex-wrap items-center gap-2">
             {PRIORIDAD.map((e) => (
               <button
                 key={e}
                 onClick={() => setNombre(e)}
-                className="rounded-full border border-stone-300 bg-white hover:bg-[#1E5AA8] hover:border-[#1E5AA8] hover:text-white px-4 py-2 text-sm font-medium transition-colors"
+                className="rounded-full border border-stone-300 bg-white hover:bg-[#1E5AA8] hover:border-[#1E5AA8] hover:text-white px-4 py-1.5 text-sm font-medium transition-colors"
               >
                 {e}
               </button>
@@ -170,7 +182,7 @@ export default function EjecutivoView({ db, onSave, onRevisado, embedded, ejecut
             <select
               defaultValue=""
               onChange={(e) => e.target.value && setNombre(e.target.value)}
-              className="rounded-full border border-stone-300 bg-white px-4 py-2 text-sm text-stone-600 focus:outline-none focus:border-[#0F3D66]"
+              className="rounded-full border border-stone-300 bg-white px-4 py-1.5 text-sm text-stone-600 focus:outline-none focus:border-[#0F3D66]"
             >
               <option value="" disabled>Otros ejecutivos…</option>
               {OTROS.map((e) => (
@@ -178,48 +190,56 @@ export default function EjecutivoView({ db, onSave, onRevisado, embedded, ejecut
               ))}
             </select>
           </div>
-        </Panel>
+          <button onClick={() => exportarCSV(todos)} className="ml-auto flex items-center gap-2 bg-[#1E5AA8] hover:bg-[#174a8c] text-white text-sm font-medium rounded-full px-5 py-2 shadow-sm">
+            <Download size={15} /> Exportar
+          </button>
+        </div>
 
-        <div className="mt-5">
-          <div className="text-xs text-stone-400 uppercase tracking-wide mb-2">Todas las cotizaciones ({todasLasOpp.length})</div>
-          <div className="flex items-center gap-2 mb-3">
-            <input
-              value={buscarTodos}
-              onChange={(e) => setBuscarTodos(e.target.value)}
-              placeholder="Buscar por nombre, RUT, Opp o ejecutivo…"
-              className="text-xs border border-stone-300 rounded-full px-4 py-1.5 w-72 focus:outline-none focus:border-[#1E5AA8]"
-            />
-          </div>
-          <div className="border border-[#E3EAF7] rounded-[18px] bg-white shadow-sm overflow-hidden max-h-[420px] overflow-y-auto">
-            <div className="hidden md:grid grid-cols-[0.8fr_1.4fr_1fr_1.1fr_0.9fr_0.9fr_0.9fr] gap-2 px-4 py-2 text-[10px] text-white uppercase tracking-wide font-semibold bg-[#0F2F5C] sticky top-0">
-              <span>Opp</span>
-              <span>Cliente</span>
-              <span>RUT</span>
-              <span>Ejecutivo</span>
-              <span>Tipología</span>
-              <span>Fecha</span>
-              <span>Estado</span>
-            </div>
-            <div className="divide-y divide-stone-100">
-              {oppFiltradas.slice(0, 300).map((c) => (
-                <div key={c.opp} className="grid grid-cols-1 md:grid-cols-[0.8fr_1.4fr_1fr_1.1fr_0.9fr_0.9fr_0.9fr] gap-1 md:gap-2 px-4 py-2 text-sm">
-                  <span className="text-xs text-stone-400">{c.opp}</span>
-                  <span className="font-medium text-[#13234A] truncate">{c.cliente || "(sin nombre)"}</span>
-                  <span className="text-xs text-stone-500">{c.rut}</span>
-                  <span className="text-xs text-stone-600"><Avatar nombre={c.ejecutivo} /></span>
-                  <span className="text-xs text-stone-500">{c.tipologia || "—"}</span>
-                  <span className="text-xs text-stone-500">{c.fecha || "—"}</span>
-                  <PillEstado estado={c.estado} />
-                </div>
-              ))}
-              {oppFiltradas.length === 0 && (
-                <div className="px-4 py-6 text-center text-stone-400 text-sm">Sin resultados.</div>
-              )}
+        <div className="bg-white border border-[#E3EAF7] rounded-[18px] shadow-card p-5">
+          <div className="flex flex-wrap items-center gap-3 mb-4">
+            <span className="text-[11px] text-stone-400 uppercase tracking-[0.1em] font-semibold">Todas las cotizaciones ({todasLasOpp.length})</span>
+            <div className="ml-auto flex items-center gap-2 border border-stone-300 rounded-full px-4 py-1.5 w-80 max-w-full bg-white">
+              <Search size={14} className="text-stone-400" />
+              <input
+                value={buscarTodos}
+                onChange={(e) => setBuscarTodos(e.target.value)}
+                placeholder="Buscar por nombre, RUT, Opp o ejecutivo…"
+                className="text-sm bg-transparent focus:outline-none w-full"
+              />
             </div>
           </div>
-          {oppFiltradas.length > 300 && (
-            <p className="text-xs text-stone-400 mt-2">Mostrando las primeras 300 de {oppFiltradas.length} cotizaciones. Usa el buscador para acotar.</p>
-          )}
+          <div className="border border-[#E3EAF7] rounded-xl overflow-hidden">
+            <div className="max-h-[460px] overflow-y-auto">
+              <div className="hidden md:grid grid-cols-[0.8fr_1.4fr_1fr_1.1fr_0.9fr_0.9fr_0.9fr] gap-2 px-4 py-3 text-[11px] text-white uppercase tracking-wide font-semibold bg-[#0F2F5C] sticky top-0">
+                <span>Opp</span>
+                <span>Cliente</span>
+                <span>RUT</span>
+                <span>Ejecutivo</span>
+                <span>Tipología</span>
+                <span>Fecha</span>
+                <span>Estado</span>
+              </div>
+              <div className="divide-y divide-stone-100 bg-white">
+                {oppFiltradas.slice(0, 300).map((c) => (
+                  <div key={c.opp} className="grid grid-cols-1 md:grid-cols-[0.8fr_1.4fr_1fr_1.1fr_0.9fr_0.9fr_0.9fr] gap-1 md:gap-2 items-center px-4 py-2.5 text-sm hover:bg-[#F4F8FF]">
+                    <span className="text-xs text-stone-400">{c.opp}</span>
+                    <span className="font-medium text-[#13234A] truncate">{c.cliente || "(sin nombre)"}</span>
+                    <span className="text-xs text-stone-500">{c.rut}</span>
+                    <span className="text-xs text-stone-600"><Avatar nombre={c.ejecutivo} /></span>
+                    <span className="text-xs text-stone-500">{c.tipologia || "—"}</span>
+                    <span className="text-xs text-stone-500">{c.fecha || "—"}</span>
+                    <PillEstado estado={c.estado} />
+                  </div>
+                ))}
+                {oppFiltradas.length === 0 && (
+                  <div className="px-4 py-6 text-center text-stone-400 text-sm">Sin resultados.</div>
+                )}
+              </div>
+            </div>
+          </div>
+          <p className="text-xs text-stone-400 mt-3">
+            {oppFiltradas.length > 300 ? `Mostrando las primeras 300 de ${oppFiltradas.length} cotizaciones. Usa el buscador para acotar.` : `Mostrando ${oppFiltradas.length} cotizaciones`}
+          </p>
         </div>
       </div>
     );
@@ -279,6 +299,7 @@ export default function EjecutivoView({ db, onSave, onRevisado, embedded, ejecut
         </div>
         <UfChip />
       </div>
+      <ComercialBar />
 
       {verCalendario && (
         <div className="mb-5">
