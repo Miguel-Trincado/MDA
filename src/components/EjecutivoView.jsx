@@ -5,11 +5,11 @@ import { useState, useMemo } from "react";
 import { EJECUTIVOS, ALERT_PRIORITY, ALERT_STYLE, MESES_ES } from "../lib/constants";
 import { computeAlert, todayISO, parseFechaCompleta, formatFechaCorta, normalizarBusqueda, fmtDate } from "../lib/helpers";
 import { getTareas } from "../lib/reminders";
-import { Panel, PageHeader, PAGE_CLASS } from "./Shared";
+import { Panel, PageHeader, KpiCard, PAGE_CLASS } from "./Shared";
 import ClientEditForm from "./ClientEditForm";
 import NotificationBell from "./NotificationBell";
 import CalendarioTareas from "./CalendarioTareas";
-import { CalendarDays } from "lucide-react";
+import { CalendarDays, Download, Search, Users, CheckCircle2, Clock, Handshake } from "lucide-react";
 
 const PRIORIDAD = EJECUTIVOS.slice(0, 5);
 const OTROS = EJECUTIVOS.slice(5);
@@ -21,6 +21,53 @@ function mesKey(d) {
 function mesLabel(key) {
   const [y, m] = key.split("-");
   return `${MESES_ES[Number(m) - 1]} ${y}`;
+}
+
+const ESTADO_PILL = {
+  Activo: "bg-[#E3F6EE] text-[#0A7A52]",
+  "En espera": "bg-[#FFF1D6] text-[#8A5A00]",
+  Perdido: "bg-[#FDE3E3] text-[#B42318]",
+  Promesado: "bg-[#E6EEFF] text-[#1E5AA8]",
+};
+
+function PillEstado({ estado }) {
+  const cls = ESTADO_PILL[estado] || "bg-[#E6EEFF] text-[#1E5AA8]";
+  return <span className={`text-[11px] font-semibold px-2.5 py-1 rounded-full whitespace-nowrap justify-self-start ${cls}`}>{estado || "—"}</span>;
+}
+
+function iniciales(nombre) {
+  return (nombre || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]).join("").toUpperCase();
+}
+
+function Avatar({ nombre }) {
+  return (
+    <span className="flex items-center gap-2 min-w-0">
+      <span className="w-6 h-6 rounded-full bg-[#E6EEFF] text-[#1E5AA8] text-[10px] font-semibold flex items-center justify-center shrink-0">{iniciales(nombre)}</span>
+      <span className="truncate">{nombre || "—"}</span>
+    </span>
+  );
+}
+
+// Serie de los últimos 8 meses (cantidad de cotizaciones por mes) para el gráfico de las KPI.
+function serieMeses(fechasPorRut, ruts) {
+  const hoy = new Date();
+  const claves = [];
+  for (let i = 7; i >= 0; i--) {
+    const d = new Date(Date.UTC(hoy.getUTCFullYear(), hoy.getUTCMonth() - i, 1));
+    claves.push(mesKey(d));
+  }
+  const cuenta = Object.fromEntries(claves.map((k) => [k, 0]));
+  ruts.forEach((r) => (fechasPorRut.map[r] || []).forEach((d) => { const k = mesKey(d); if (k in cuenta) cuenta[k] += 1; }));
+  return claves.map((k) => ({ v: cuenta[k] }));
+}
+
+function exportarCSV(filas) {
+  const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const csv = ["Cliente;RUT;Estado;Ejecutivo"].concat(filas.map((g) => [g.cliente, g.rut, g.estado, g.ejecutivo].map(esc).join(";"))).join("\n");
+  const url = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url; a.download = "cartera-ejecutivo.csv"; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 // ejecutivoFijo: cuando entra una ejecutiva con su propia cuenta, su cartera
@@ -157,12 +204,12 @@ export default function EjecutivoView({ db, onSave, onRevisado, embedded, ejecut
               {oppFiltradas.slice(0, 300).map((c) => (
                 <div key={c.opp} className="grid grid-cols-1 md:grid-cols-[0.8fr_1.4fr_1fr_1.1fr_0.9fr_0.9fr_0.9fr] gap-1 md:gap-2 px-4 py-2 text-sm">
                   <span className="text-xs text-stone-400">{c.opp}</span>
-                  <span className="font-medium truncate">{c.cliente || "(sin nombre)"}</span>
-                  <span className="text-xs text-stone-500">RUT {c.rut}</span>
-                  <span className="text-xs text-stone-500">{c.ejecutivo || "—"}</span>
+                  <span className="font-medium text-[#13234A] truncate">{c.cliente || "(sin nombre)"}</span>
+                  <span className="text-xs text-stone-500">{c.rut}</span>
+                  <span className="text-xs text-stone-600"><Avatar nombre={c.ejecutivo} /></span>
                   <span className="text-xs text-stone-500">{c.tipologia || "—"}</span>
                   <span className="text-xs text-stone-500">{c.fecha || "—"}</span>
-                  <span className="text-xs text-stone-500">{c.estado || "—"}</span>
+                  <PillEstado estado={c.estado} />
                 </div>
               ))}
               {oppFiltradas.length === 0 && (
@@ -218,8 +265,8 @@ export default function EjecutivoView({ db, onSave, onRevisado, embedded, ejecut
           />
           <button
             onClick={() => setVerCalendario((v) => !v)}
-            className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full border transition-colors ${
-              verCalendario ? "bg-[#0F3D66] text-white border-[#0F3D66]" : "border-stone-300 text-stone-600 hover:border-[#1E5AA8]"
+            className={`flex items-center gap-1.5 text-sm px-4 py-2 rounded-xl border transition-colors ${
+              verCalendario ? "bg-[#0F3D66] text-white border-[#0F3D66]" : "bg-white border-[#DCE6F6] text-stone-700 hover:border-[#1E5AA8]"
             }`}
           >
             <CalendarDays size={14} /> Calendario
@@ -239,74 +286,107 @@ export default function EjecutivoView({ db, onSave, onRevisado, embedded, ejecut
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-2 mb-4">
-        {["Activo", "En espera", "Perdido", "Promesado", "Pendientes", "Todos"].map((f) => (
-          <button
-            key={f}
-            onClick={() => setFiltro(f)}
-            className={`text-xs px-3 py-1.5 rounded-full border transition-colors ${
-              filtro === f ? "bg-[#0F3D66] text-white border-[#0F3D66]" : "border-stone-300 text-stone-600 hover:border-[#1E5AA8]"
-            }`}
-          >
-            {f}
-          </button>
-        ))}
-
-        <div className="flex items-center gap-1.5 border border-stone-300 rounded-full px-3 py-1.5">
-          <span className="text-[10px] text-stone-400 uppercase">Período</span>
-          <select value={periodo} onChange={(e) => setPeriodo(e.target.value)} className="text-xs bg-transparent focus:outline-none">
-            <option value="">Todo</option>
-            {opcionesPeriodo.map((o) => (
-              <option key={o.value} value={o.value}>{o.label}</option>
-            ))}
-          </select>
-        </div>
-
-        <input
-          value={busqueda}
-          onChange={(e) => setBusqueda(e.target.value)}
-          placeholder="Buscar por nombre o RUT…"
-          className="ml-auto text-xs border border-stone-300 rounded-full px-4 py-1.5 focus:outline-none focus:border-[#1E5AA8] w-52"
-        />
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
+        <KpiCard label="Clientes en cartera" value={clientes.length} icon={Users} tone="blue" serie={serieMeses(fechasPorRut, clientes.map((g) => g.rut))} />
+        <KpiCard label="Activos" value={clientes.filter((g) => g.estado === "Activo").length} icon={CheckCircle2} tone="green" serie={serieMeses(fechasPorRut, clientes.filter((g) => g.estado === "Activo").map((g) => g.rut))} />
+        <KpiCard label="Pendientes" value={clientes.filter((g) => !!g.fechaProximaAccion && g.fechaProximaAccion < todayISO()).length} icon={Clock} tone="amber" serie={serieMeses(fechasPorRut, clientes.filter((g) => !!g.fechaProximaAccion && g.fechaProximaAccion < todayISO()).map((g) => g.rut))} />
+        <KpiCard label="Promesados" value={clientes.filter((g) => g.estado === "Promesado").length} icon={Handshake} tone="purple" serie={serieMeses(fechasPorRut, clientes.filter((g) => g.estado === "Promesado").map((g) => g.rut))} />
       </div>
 
-      {filtrados.length > 0 && (
-        <div className="hidden md:grid grid-cols-[1.4fr_0.9fr_0.7fr_0.9fr_0.9fr_0.9fr_1.3fr] gap-2 px-5 py-3 text-[11px] text-white uppercase tracking-wide font-semibold bg-[#0F2F5C] border border-b-0 border-[#0F2F5C] rounded-t-xl">
-          <span>Cliente</span>
-          <span>RUT</span>
-          <span>Estado</span>
-          <span>F. cotización</span>
-          <span>Fecha Opp</span>
-          <span>Estado Opp</span>
-          <span>Alerta</span>
-        </div>
-      )}
-
-      {filtrados.length === 0 ? (
-        <div className="border border-stone-200 rounded-xl bg-white p-8 text-center text-stone-400 text-sm">
-          No hay clientes en este filtro.
-        </div>
-      ) : (
-        <div className="border border-stone-200 rounded-b-xl divide-y divide-stone-200 overflow-hidden bg-white shadow-sm">
-          {filtrados.map((g, i) => (
-            <ClientRow
-              key={g.rut}
-              g={g}
-              i={i}
-              fechas={fechasPorRut.map[g.rut] || []}
-              fechasOpp={fechasPorRut.mapOpp[g.rut] || []}
-              estadoOpp={fechasPorRut.estado[g.rut] || ""}
-              expanded={expandido === g.rut}
-              onToggle={() => setExpandido(expandido === g.rut ? null : g.rut)}
-              onSave={async (updates) => {
-                await onSave(g.rut, updates);
-                setExpandido(null);
-              }}
-              onRevisado={() => onRevisado(g.rut)}
-            />
+      <div className="bg-white border border-[#E3EAF7] rounded-[18px] shadow-card px-5 py-4 mb-4 flex flex-wrap items-center gap-3">
+        <span className="text-[11px] text-stone-400 uppercase tracking-[0.1em] font-semibold">Gestión de cartera</span>
+        <div className="flex flex-wrap items-center gap-2">
+          {(ejecutivoFijo ? [nombre] : [...new Set([nombre, ...PRIORIDAD])]).map((e) => (
+            <button
+              key={e}
+              disabled={!!ejecutivoFijo}
+              onClick={() => { setNombre(e); setExpandido(null); }}
+              className={`rounded-full border px-4 py-1.5 text-sm font-medium transition-colors ${
+                normalizarBusqueda(e) === normalizarBusqueda(nombre) ? "bg-[#1E5AA8] text-white border-[#1E5AA8]" : "bg-white border-stone-300 hover:border-[#1E5AA8]"
+              }`}
+            >
+              {e}
+            </button>
           ))}
         </div>
-      )}
+        <div className="ml-auto flex items-center gap-3">
+          <div className="flex items-center gap-1.5 border border-stone-300 rounded-full px-3 py-1.5 bg-white">
+            <span className="text-[10px] text-stone-400 uppercase">Período</span>
+            <select value={periodo} onChange={(e) => setPeriodo(e.target.value)} className="text-sm bg-transparent focus:outline-none">
+              <option value="">Todo</option>
+              {opcionesPeriodo.map((o) => (
+                <option key={o.value} value={o.value}>{o.label}</option>
+              ))}
+            </select>
+          </div>
+          <button onClick={() => exportarCSV(filtrados)} className="flex items-center gap-2 bg-[#1E5AA8] hover:bg-[#174a8c] text-white text-sm font-medium rounded-full px-5 py-2 shadow-sm">
+            <Download size={15} /> Exportar
+          </button>
+        </div>
+      </div>
+
+      <div className="bg-white border border-[#E3EAF7] rounded-[18px] shadow-card p-5">
+        <div className="flex flex-wrap items-center gap-2 mb-4">
+          {["Activo", "En espera", "Perdido", "Promesado", "Pendientes", "Todos"].map((f) => (
+            <button
+              key={f}
+              onClick={() => setFiltro(f)}
+              className={`text-xs px-3.5 py-1.5 rounded-full border transition-colors ${
+                filtro === f ? "bg-[#0F3D66] text-white border-[#0F3D66]" : "border-stone-300 text-stone-600 hover:border-[#1E5AA8]"
+              }`}
+            >
+              {f}
+            </button>
+          ))}
+          <div className="ml-auto flex items-center gap-2 border border-stone-300 rounded-full px-4 py-1.5 w-64 bg-white">
+            <Search size={14} className="text-stone-400" />
+            <input
+              value={busqueda}
+              onChange={(e) => setBusqueda(e.target.value)}
+              placeholder="Buscar por nombre o RUT…"
+              className="text-sm bg-transparent focus:outline-none w-full"
+            />
+          </div>
+        </div>
+
+        {filtrados.length === 0 ? (
+          <div className="border border-stone-200 rounded-xl bg-white p-8 text-center text-stone-400 text-sm">
+            No hay clientes en este filtro.
+          </div>
+        ) : (
+          <div className="border border-[#E3EAF7] rounded-xl overflow-hidden">
+            <div className="hidden md:grid grid-cols-[1.4fr_0.9fr_0.7fr_0.9fr_0.9fr_0.9fr_1.3fr] gap-2 px-5 py-3 text-[11px] text-white uppercase tracking-wide font-semibold bg-[#0F2F5C]">
+              <span>Cliente</span>
+              <span>RUT</span>
+              <span>Estado</span>
+              <span>F. cotización</span>
+              <span>Fecha Opp</span>
+              <span>Estado Opp</span>
+              <span>Alerta</span>
+            </div>
+            <div className="divide-y divide-stone-100 bg-white">
+              {filtrados.map((g, i) => (
+                <ClientRow
+                  key={g.rut}
+                  g={g}
+                  i={i}
+                  fechas={fechasPorRut.map[g.rut] || []}
+                  fechasOpp={fechasPorRut.mapOpp[g.rut] || []}
+                  estadoOpp={fechasPorRut.estado[g.rut] || ""}
+                  expanded={expandido === g.rut}
+                  onToggle={() => setExpandido(expandido === g.rut ? null : g.rut)}
+                  onSave={async (updates) => {
+                    await onSave(g.rut, updates);
+                    setExpandido(null);
+                  }}
+                  onRevisado={() => onRevisado(g.rut)}
+                />
+              ))}
+            </div>
+          </div>
+        )}
+        <p className="text-xs text-stone-400 mt-3">Mostrando {filtrados.length} de {clientes.length} clientes</p>
+      </div>
     </div>
   );
 }
@@ -320,9 +400,9 @@ function ClientRow({ g, i, fechas, fechasOpp, estadoOpp, expanded, onToggle, onS
     <div className={i % 2 === 1 ? "bg-stone-50/50" : "bg-white"}>
       <button onClick={onToggle} className="w-full text-left hover:bg-sky-50/60 transition-colors px-4 py-2.5">
         <div className="grid grid-cols-1 md:grid-cols-[1.4fr_0.9fr_0.7fr_0.9fr_0.9fr_0.9fr_1.3fr] gap-x-2 gap-y-1 items-center">
-          <span className="font-medium text-stone-900 truncate">{g.cliente || "(sin nombre)"}</span>
-          <span className="text-xs text-stone-500">RUT {g.rut}</span>
-          <span className="text-xs text-stone-500">{g.estado}</span>
+          <span className="font-medium text-[#13234A] truncate">{g.cliente || "(sin nombre)"}</span>
+          <span className="text-xs text-stone-500">{g.rut}</span>
+          <PillEstado estado={g.estado} />
           <span className="text-xs text-stone-500">{formatFechaCorta(ultimaFecha)}</span>
           <span className="text-xs text-stone-500">{formatFechaCorta(ultimaFechaOpp)}</span>
           <span className="text-xs text-stone-500">{estadoOpp || "—"}</span>

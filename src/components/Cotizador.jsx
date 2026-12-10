@@ -514,10 +514,10 @@ export default function Cotizador({ db, puedeEliminar = true }) {
               value={buscarCliente}
               onChange={(e) => setBuscarCliente(e.target.value)}
               placeholder="Buscar por nombre o RUT…"
-              className="w-full border border-stone-300 rounded-sm px-3 py-2 text-sm focus:outline-none focus:border-[#1E5AA8]"
+              className="w-full border border-stone-300 rounded-full px-4 py-2 text-sm focus:outline-none focus:border-[#1E5AA8]"
             />
             {clientesFiltrados.length > 0 && (
-              <div className="absolute z-10 mt-1 w-full bg-white border border-stone-200 rounded-sm shadow-lg max-h-64 overflow-y-auto">
+              <div className="absolute z-10 mt-1 w-full bg-white border border-stone-200 rounded-xl shadow-lg max-h-64 overflow-y-auto">
                 {clientesFiltrados.map((g) => (
                   <button
                     key={g.rut}
@@ -563,12 +563,12 @@ export default function Cotizador({ db, puedeEliminar = true }) {
                   value={buscarUnidad}
                   onChange={(e) => setBuscarUnidad(e.target.value)}
                   placeholder="Buscar por unidad o tipología…"
-                  className="flex-1 min-w-[180px] border border-stone-300 rounded-sm px-3 py-2 text-sm focus:outline-none focus:border-[#1E5AA8]"
+                  className="flex-1 min-w-[180px] border border-stone-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-[#1E5AA8]"
                 />
                 <select
                   value={filtroTipologia}
                   onChange={(e) => setFiltroTipologia(e.target.value)}
-                  className="border border-stone-300 rounded-sm px-3 py-2 text-sm focus:outline-none focus:border-[#1E5AA8]"
+                  className="border border-stone-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-[#1E5AA8]"
                 >
                   <option value="">Todas las tipologías</option>
                   {tipologiasDisponibles.map((t) => (
@@ -579,7 +579,7 @@ export default function Cotizador({ db, puedeEliminar = true }) {
               {unidadesFiltradas.length === 0 ? (
                 <p className="text-sm text-stone-400">No hay unidades cargadas. Sube el listado de precios en la pestaña "Carga".</p>
               ) : (
-                <div className="border border-stone-200 rounded-sm max-h-72 overflow-y-auto divide-y divide-stone-100">
+                <div className="border border-stone-200 rounded-xl max-h-72 overflow-y-auto divide-y divide-stone-100">
                   {unidadesFiltradas.slice(0, 100).map((u) => {
                     const disponible = u.estado === "Disponible";
                     return (
@@ -632,7 +632,7 @@ export default function Cotizador({ db, puedeEliminar = true }) {
           ) : estacionamientosFiltrados.length === 0 ? (
             <p className="text-sm text-stone-400">No hay estacionamientos disponibles en el listado.</p>
           ) : (
-            <div className="border border-stone-200 rounded-sm max-h-56 overflow-y-auto divide-y divide-stone-100">
+            <div className="border border-stone-200 rounded-xl max-h-56 overflow-y-auto divide-y divide-stone-100">
               {estacionamientosFiltrados.slice(0, 100).map((e) => (
                 <button
                   key={e.id}
@@ -674,7 +674,7 @@ export default function Cotizador({ db, puedeEliminar = true }) {
             </div>
 
             <div className="text-xs text-stone-400 uppercase tracking-wide mb-2">Distribución del pie</div>
-            <div className="border border-stone-200 rounded-sm overflow-hidden">
+            <div className="border border-stone-200 rounded-xl overflow-hidden">
               <div className={`grid ${GRID_DISTRIBUCION} gap-2 px-3 py-2 text-[10px] text-stone-400 uppercase bg-stone-50`}>
                 <span>Concepto</span>
                 <span>%</span>
@@ -737,7 +737,7 @@ export default function Cotizador({ db, puedeEliminar = true }) {
             </div>
             {/* La reserva va aparte de la distribución: es un fondo de
                 administración que se cobra además del precio, no parte de él. */}
-            <div className="mt-3 border border-stone-200 rounded-sm px-3 py-2 flex items-center gap-3 flex-wrap bg-stone-50/60">
+            <div className="mt-3 border border-stone-200 rounded-xl px-3 py-2 flex items-center gap-3 flex-wrap bg-stone-50/60">
               <div className="text-sm">
                 Reserva <span className="text-xs text-stone-400">— fondo de administración, se cobra aparte (no forma parte del precio)</span>
               </div>
@@ -753,7 +753,7 @@ export default function Cotizador({ db, puedeEliminar = true }) {
               </div>
             </div>
             {cuotasPie > 1 && (
-              <div className="mt-3 border border-stone-200 rounded-sm p-3 bg-stone-50/60">
+              <div className="mt-3 border border-stone-200 rounded-xl p-3 bg-stone-50/60">
                 <div className="text-xs text-stone-400 uppercase tracking-wide mb-2">
                   Primera y/o última cuota con monto distinto (opcional)
                 </div>
@@ -858,7 +858,7 @@ export default function Cotizador({ db, puedeEliminar = true }) {
                 Descargar PDF
               </a>
             </div>
-            <iframe title="Vista previa simulación" src={previewUrl} className="w-full h-[600px] border border-stone-200 rounded-sm" />
+            <iframe title="Vista previa simulación" src={previewUrl} className="w-full h-[600px] border border-stone-200 rounded-xl" />
           </Panel>
         </div>
       )}
@@ -894,13 +894,19 @@ export default function Cotizador({ db, puedeEliminar = true }) {
       )}
 
       {/* Todas las simulaciones realizadas, de cualquier cliente */}
-      <Panel title="Todas las simulaciones">
-        <input
-          value={buscarTodas}
-          onChange={(e) => setBuscarTodas(e.target.value)}
-          placeholder="Buscar por cliente o RUT…"
-          className="w-full border border-stone-300 rounded-sm px-3 py-2 text-sm mb-3 focus:outline-none focus:border-[#1E5AA8]"
-        />
+      <Panel>
+        <div className="flex flex-wrap items-center gap-3 mb-4">
+          <span className="font-display text-lg text-[#13234A]">Todas las simulaciones</span>
+          <div className="ml-auto flex items-center gap-2 border border-stone-300 rounded-full px-4 py-1.5 w-72 bg-white">
+            <Search size={14} className="text-stone-400" />
+            <input
+              value={buscarTodas}
+              onChange={(e) => setBuscarTodas(e.target.value)}
+              placeholder="Buscar por cliente o RUT…"
+              className="text-sm bg-transparent focus:outline-none w-full"
+            />
+          </div>
+        </div>
         {(() => {
           const q = normalizarBusqueda(buscarTodas);
           const lista = !q
@@ -913,34 +919,42 @@ export default function Cotizador({ db, puedeEliminar = true }) {
           if (lista.length === 0) {
             return <p className="text-sm text-stone-400">Sin simulaciones{buscarTodas ? " para esa búsqueda" : " registradas todavía"}.</p>;
           }
+          const COLS = "md:grid-cols-[0.5fr_0.8fr_2fr_1fr_0.8fr_0.9fr_1.4fr]";
           return (
-            <div className="flex flex-col gap-1 max-h-96 overflow-y-auto">
-              {lista.slice(0, 200).map((c) => (
-                <div key={c.id} className="flex items-center justify-between text-sm border-b border-stone-50 py-2 last:border-0">
-                  <span className="min-w-0">
-                    N°{quoteNumber(c.displayId)} · {new Date(c.createdAt).toLocaleDateString("es-CL")} ·{" "}
-                    <span className="font-medium">{c.snapshot?.clientName || "(sin nombre)"}</span>{" "}
-                    <span className="text-xs text-stone-400">RUT {c.rutCliente}</span> ·{" "}
-                    {c.snapshot?.units?.[0]?.label || "—"} · {currency(c.precioFinal)} UF
-                  </span>
-                  <span className="flex items-center gap-3 shrink-0 ml-2">
-                    <button onClick={() => verCotizacionAnterior(c)} className="text-xs text-[#0F3D66] underline flex items-center gap-1">
-                      <ChevronLeft size={12} className="rotate-180" /> Ver PDF
-                    </button>
-                    {puedeEliminar && (
-                      <button
-                      onClick={() => eliminarSimulacion(c)}
-                      disabled={eliminandoId === c.id}
-                      className="text-xs text-rose-600 hover:text-rose-800 underline flex items-center gap-1 disabled:opacity-50"
-                    >
-                      {eliminandoId === c.id ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />} Eliminar
-                    </button>
+            <div className="border border-[#E3EAF7] rounded-xl overflow-hidden">
+              <div className={`hidden md:grid ${COLS} gap-2 px-4 py-3 text-[11px] text-white uppercase tracking-wide font-semibold bg-[#0F2F5C]`}>
+                <span>N°</span><span>Fecha</span><span>Cliente</span><span>RUT</span><span>Unidad</span><span>Valor UF</span><span className="text-right">Acciones</span>
+              </div>
+              <div className="max-h-96 overflow-y-auto divide-y divide-stone-100 bg-white">
+                {lista.slice(0, 200).map((c) => (
+                  <div key={c.id} className={`grid grid-cols-1 ${COLS} gap-x-2 gap-y-0.5 items-center px-4 py-2.5 text-sm hover:bg-[#F4F8FF]`}>
+                    <span className="text-xs text-stone-500">N°{quoteNumber(c.displayId)}</span>
+                    <span className="text-xs text-stone-500">{new Date(c.createdAt).toLocaleDateString("es-CL")}</span>
+                    <span className="font-medium text-[#13234A] truncate">{c.snapshot?.clientName || "(sin nombre)"}</span>
+                    <span className="text-xs text-stone-500">{c.rutCliente}</span>
+                    <span className="text-xs">
+                      <span className="px-2.5 py-1 rounded-full bg-[#E6EEFF] text-[#1E5AA8] font-semibold">{c.snapshot?.units?.[0]?.label || "—"}</span>
+                    </span>
+                    <span className="text-xs font-semibold text-[#13234A]">{currency(c.precioFinal)} UF</span>
+                    <span className="flex items-center gap-2 md:justify-end">
+                      <button onClick={() => verCotizacionAnterior(c)} className="text-xs text-[#1E5AA8] border border-[#C9D9F2] hover:bg-[#E6EEFF] rounded-full px-3 py-1 flex items-center gap-1">
+                        <FileText size={12} /> Ver PDF
+                      </button>
+                      {puedeEliminar && (
+                        <button
+                          onClick={() => eliminarSimulacion(c)}
+                          disabled={eliminandoId === c.id}
+                          className="text-xs text-rose-600 border border-rose-200 hover:bg-rose-50 rounded-full px-3 py-1 flex items-center gap-1 disabled:opacity-50"
+                        >
+                          {eliminandoId === c.id ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />} Eliminar
+                        </button>
                       )}
-                  </span>
-                </div>
-              ))}
+                    </span>
+                  </div>
+                ))}
+              </div>
               {lista.length > 200 && (
-                <p className="text-[11px] text-stone-400 mt-1">Mostrando las primeras 200 de {lista.length} simulaciones. Usa el buscador para acotar.</p>
+                <p className="text-[11px] text-stone-400 p-2">Mostrando las primeras 200 de {lista.length} simulaciones. Usa el buscador para acotar.</p>
               )}
             </div>
           );
