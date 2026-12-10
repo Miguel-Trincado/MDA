@@ -87,3 +87,15 @@ html {
   /* El modo de edición de diseño es solo de escritorio. */
   [data-editor-diseno] { display: none !important; }
 }
+
+/* Rediseño: banner de encabezado de cada pantalla. */
+.pg-banner {
+  position: relative; overflow: hidden; border-radius: 20px;
+  background: linear-gradient(100deg, #F8FBFF 0%, #EAF2FF 55%, #CFE0F8 100%);
+  border: 1px solid #DCE6F6; padding: 22px 26px; margin-bottom: 16px;
+}
+.pg-banner > :not(svg) { position: relative; }
+.pg-title { border-left: 4px solid #1E5AA8; padding-left: 14px; }
+.pg-eyebrow { font-size: 11px; font-weight: 600; letter-spacing: .12em; color: #1E5AA8; }
+.pg-banner h1.font-display { font-size: 2.25rem; line-height: 1.1; margin-top: 2px; }
+@media (max-width: 1023px) { .pg-banner { padding: 16px 16px; } .pg-banner h1.font-display { font-size: 1.5rem; } }

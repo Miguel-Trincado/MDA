@@ -5,6 +5,7 @@ import {
 } from "lucide-react";
 import { Avatar } from "./Shared";
 import { useLayout } from "../lib/layout";
+import { TorreMenu } from "./Decor";
 import { NOMBRE_APP } from "../demo/modo";
 
 const ICONS = {
@@ -33,11 +34,10 @@ function Item({ icon: Icon, label, activo, onClick, colapsado, sub, tono, title 
       onClick={onClick}
       title={colapsado ? label : title}
       className={`group relative w-full flex items-center gap-3 rounded-xl text-[13px] transition-colors ${sub ? "pl-3 pr-3 py-2" : "px-3 py-2.5"} ${
-        activo ? "bg-white/[0.09] text-white font-medium" : tono === "rose" ? "text-rose-300 hover:bg-rose-500/10" : "text-slate-300/80 hover:bg-white/[0.06] hover:text-white"
+        activo ? "bg-gradient-to-r from-[#2F7BE0] to-[#1E5AA8] text-white font-semibold shadow-[0_4px_12px_rgba(30,90,168,0.4)]" : tono === "rose" ? "text-rose-300 hover:bg-rose-500/10" : "text-slate-300/80 hover:bg-white/[0.06] hover:text-white"
       } ${colapsado ? "lg:justify-center lg:px-0" : ""}`}
     >
-      {activo && <span className="absolute left-0 top-1/2 -translate-y-1/2 h-5 w-[3px] rounded-r-full bg-sky-400" />}
-      <Icon size={sub ? 15 : 17} className={`shrink-0 ${activo ? "text-sky-300" : tono === "rose" ? "" : "text-slate-400 group-hover:text-slate-200"}`} />
+            <Icon size={sub ? 15 : 17} className={`shrink-0 ${activo ? "text-white" : tono === "rose" ? "" : "text-slate-400 group-hover:text-slate-200"}`} />
       <span className={`truncate ${colapsado ? "lg:hidden" : ""}`}>{label}</span>
     </button>
   );
@@ -74,8 +74,8 @@ export default function Sidebar({ movilAbierto, onCerrarMovil, active, onChange,
         movilAbierto ? "translate-x-0" : "-translate-x-full"
       } lg:translate-x-0 ${colapsado ? "lg:w-[68px]" : "lg:w-[236px]"}`}
     >
-      <div className="flex items-center justify-between px-4 h-16">
-        <span className={`font-display text-xl tracking-tight ${colapsado ? "lg:hidden" : ""}`}>{NOMBRE_APP}</span>
+      <div className="relative flex items-center justify-between px-4 h-20">
+        <img src="/logo-mda-blanco.png" alt="MDA Inmobiliaria" className={`h-auto ${colapsado ? "lg:w-10 w-[150px]" : "w-[150px]"}`} />
         <button onClick={onCerrarMovil} className="lg:hidden text-white/70 p-1 rounded-md hover:bg-white/10" aria-label="Cerrar menú"><X size={20} /></button>
         <button
           onClick={() => setColapsado((v) => !v)}
@@ -86,14 +86,15 @@ export default function Sidebar({ movilAbierto, onCerrarMovil, active, onChange,
         </button>
       </div>
 
-      <nav className="px-3 pt-2 flex flex-col gap-0.5">
+      {!colapsado && <TorreMenu />}
+      <nav className="relative px-3 pt-2 flex flex-col gap-0.5">
         <div className={`px-3 pb-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-slate-500 ${colapsado ? "lg:hidden" : ""}`}>Menú</div>
         {tabs.map((t) => (
           <Item key={t.key} icon={ICONS[t.key]} label={t.label} activo={active === t.key} onClick={() => onChange(t.key)} colapsado={colapsado} />
         ))}
       </nav>
 
-      <div className="mt-auto px-3 pt-4 pb-3">
+      <div className="relative mt-auto px-3 pt-4 pb-3">
         {email && (
           <div className={`mt-3 flex items-center gap-2.5 rounded-xl bg-white/[0.04] px-3 py-2.5 ${colapsado ? "lg:justify-center lg:px-0 lg:bg-transparent" : ""}`} title={email}>
             <Avatar name={email} />

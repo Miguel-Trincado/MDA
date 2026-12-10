@@ -1,3 +1,3 @@
-// Modo "abierto": la ruta /abierto muestra Nominación, Escrituración y Recaudación sin login, con datos de ejemplo embebidos.
-export const MODO_DEMO = typeof location !== "undefined" && /^\/abierto(\/|$)/.test(location.pathname);
+// Modo demo: la ruta /demo muestra Nominación y Escrituración sin login, con datos de ejemplo embebidos.
+export const MODO_DEMO = typeof location !== "undefined" && /^\/demo(\/|$)/.test(location.pathname);
 export const NOMBRE_APP = "MDA";

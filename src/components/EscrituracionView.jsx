@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Upload, Download, X, Plus, Trash2, Save, RefreshCw } from "lucide-react";
+import { MODO_DEMO } from "../demo/modo";
 import { PageHeader, PAGE_CLASS } from "./Shared";
 import { fetchNominacion, fetchEscrituracion, guardarEscrituracionConfigRemote, guardarCasoEscrituracionRemote, subirDocumentoRemote, descargarDocumentoRemote } from "../lib/db";
 import { ETAPAS, RESP_TIPOS, GATE, cfgEfectiva, cfgParaGuardar, calcularCaso, estadoDoc, estadoFecha, quien, unidadesSendero, CLAVE_PROYECTO, isoDe, hoyLocal, fmtCorta, fmtLarga, diasCorridos } from "../lib/escrituracion";
@@ -76,7 +77,7 @@ export default function EscrituracionView({ db, esAdmin, esGestor, miEjecutivo, 
       {aviso && <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[90] bg-[#0B1F4A] text-white text-sm px-4 py-3 rounded-xl shadow-lg">{aviso}</div>}
 
       <div className="flex gap-1 mb-4 border-b border-[#EEF1F8]">
-        {[["seg", "Seguimiento"], ["agente", "Agente y pendientes"], ["venc", "Vencimientos y documentos"], ["notarias", "Notarías"], ...(esAdmin ? [["cfg", "Configurar SLA"], ["ensenar", "Enseñar al agente"]] : [])].map(([k, t]) => (
+        {[["seg", "Seguimiento"], ["agente", "Agente y pendientes"], ["venc", "Vencimientos y documentos"], ["notarias", "Notarías"], ...(esAdmin ? [["cfg", "Configurar SLA"], ...(MODO_DEMO ? [] : [["ensenar", "Enseñar al agente"]])] : [])].map(([k, t]) => (
           <button key={k} onClick={() => setTab(k)} className={`h-11 px-4 text-sm -mb-px border-b-2 ${tab === k ? "border-[#0F3D66] text-[#0F3D66] font-semibold" : "border-transparent text-stone-500"}`}>{t}</button>
         ))}
       </div>

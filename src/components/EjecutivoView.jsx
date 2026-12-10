@@ -1,3 +1,4 @@
+import { SkylineBanner } from "./Decor";
 import UfChip from "./UfChip";
 import { T } from "../lib/layout";
 import { useState, useMemo } from "react";
@@ -197,8 +198,10 @@ export default function EjecutivoView({ db, onSave, onRevisado, embedded, ejecut
 
   return (
     <div className={wrapperClass}>
-      <div className="flex items-start justify-between flex-wrap gap-4 mb-6">
-        <div className="flex-1 min-w-[200px]">
+      <div className="pg-banner flex items-start justify-between flex-wrap gap-4">
+        <SkylineBanner />
+        <div className="flex-1 min-w-[200px] pg-title">
+          <div className="pg-eyebrow">MDA GESTIÓN COMERCIAL</div>
           <h1 className="font-display text-3xl text-[#13234A]"><T>Ejecutivo</T></h1>
           <p className="text-sm text-stone-500 mt-1">
             Cartera de {nombre} · {filtrados.length} {filtro === "Todos" ? "clientes en total" : `en "${filtro}"`}

@@ -33,7 +33,7 @@ function Inner() {
       </div>
       {menuMovil && <div className="lg:hidden fixed inset-0 z-40 bg-black/50" onClick={() => setMenuMovil(false)} />}
       <Sidebar movilAbierto={menuMovil} onCerrarMovil={() => setMenuMovil(false)} active={view} onChange={(v) => { setView(v); setMenuMovil(false); }}
-        menus={MENUS} esAdmin={false} email="Demo abierta" perfilLabel="Datos de ejemplo" cargas={{}} onLogout={() => {}} />
+        menus={MENUS} esAdmin={false} email="Demo" perfilLabel="Datos de ejemplo" cargas={{}} onLogout={() => {}} />
       <div className="flex-1 min-w-0 pt-14 lg:pt-0 app-main">
         <Suspense fallback={<div className="p-10 text-sm text-stone-500">Cargando…</div>}>
           {!db ? <div className="p-10 text-sm text-stone-500">Cargando…</div> : <>

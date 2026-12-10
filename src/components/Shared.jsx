@@ -1,3 +1,4 @@
+import { SkylineBanner } from "./Decor";
 import { useState } from "react";
 import { Info } from "lucide-react";
 import { Area, AreaChart, ResponsiveContainer } from "recharts";
@@ -95,13 +96,13 @@ export function KpiCard({ label, value, sub, small, tone = "blue", icon: Icon, d
   const idGrad = `spark-${tone}-${String(label).replace(/\W/g, "")}`;
   const card = (
     <div
-      className={`relative rounded-2xl shadow-card border border-white p-4 flex flex-col gap-1 ${clicable ? "cursor-pointer transition-shadow hover:shadow-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]" : ""}`}
+      className={`relative rounded-[18px] shadow-card border border-[#E3EAF7] p-4 flex flex-col gap-1 ${clicable ? "cursor-pointer transition-shadow hover:shadow-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]" : ""}`}
       style={{ background: `linear-gradient(180deg, #ffffff 0%, ${t.bg} 100%)` }}
       {...(clicable ? { onClick, role: "button", tabIndex: 0, title: "Ver el detalle", onKeyDown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClick(); } } } : {})}
     >
       <div className="relative z-20 flex items-start justify-between mb-1">
         {Icon ? (
-          <span className="w-11 h-11 min-w-[32px] min-h-[32px] rounded-full flex items-center justify-center" style={{ background: t.ico, color: t.fg }}>
+          <span className="w-10 h-10 min-w-[32px] min-h-[32px] rounded-[12px] flex items-center justify-center" style={{ background: t.ico, color: t.fg }}>
             <Icon size={20} />
           </span>
         ) : (
@@ -170,10 +171,12 @@ export const PAGE_CLASS = "w-full max-w-6xl mx-auto px-5 pt-4 pb-6";
 // Comisiones), para que todas las pantallas compartan la misma jerarquía.
 export function PageHeader({ title, subtitle, children }) {
   return (
-    <div className="flex items-start justify-between flex-wrap gap-4 mb-6">
-      <div className="flex-1 min-w-[200px]">
+    <div className="pg-banner flex items-start justify-between flex-wrap gap-4">
+      <SkylineBanner />
+      <div className="flex-1 min-w-[200px] pg-title">
+        <div className="pg-eyebrow">MDA GESTIÓN COMERCIAL</div>
         <h1 className="font-display text-3xl text-[#13234A]">{typeof title === "string" ? <T>{title}</T> : title}</h1>
-        {subtitle && <p className="text-sm text-stone-500 mt-1">{subtitle}</p>}
+        {subtitle && <p className="text-sm text-slate-600 mt-1.5">{subtitle}</p>}
       </div>
       {children}
       <UfChip />
