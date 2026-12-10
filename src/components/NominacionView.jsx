@@ -255,7 +255,7 @@ function Ficha({ r, x, ocupado, onCerrar, onGuardar, onSubir, onBajar, onZip, on
           <Btn onClick={onCerrar}><X size={14} /> Cerrar</Btn>
         </div>
       </div>
-      <div className="max-w-[1500px] mx-auto px-7 py-5 grid grid-cols-1 lg:grid-cols-[380px_1fr] gap-5 items-start">
+      <div className="w-full px-6 py-5 grid grid-cols-1 lg:grid-cols-[380px_1fr] gap-5 items-start">
         <div className="flex flex-col gap-3">
           <div className="bg-white border border-[#EEF1F8] rounded-2xl p-4 shadow-card">
             <div className="text-[11px] font-extrabold tracking-wider text-[#13234A] mb-2">DATOS DEL CLIENTE</div>

@@ -214,7 +214,7 @@ function Ficha({ caso, k, cfg, hoy, proyecto, onCerrar, onGuardar, avisar }) {
         <div><h2 className="font-display text-2xl text-[#13234A]">{caso.cliente}</h2><div className="text-sm text-stone-500">Unidad {caso.unidad || caso.clave} · {caso.rut} · Ejecutivo {caso.ejecutivo || "sin asignar"}</div></div>
         <div className="flex items-center gap-2.5"><Pill k={k.estado} /><Btn onClick={onCerrar}><X size={14} /> Cerrar</Btn></div>
       </div>
-      <div className="max-w-[1500px] mx-auto px-7 py-5 grid grid-cols-1 lg:grid-cols-[380px_1fr] gap-5 items-start">
+      <div className="w-full px-6 py-5 grid grid-cols-1 lg:grid-cols-[380px_1fr] gap-5 items-start">
         <div className="flex flex-col gap-3">
           <Card title="DATOS DE LA UNIDAD">
             <label className="block text-xs text-stone-500">Banco con el que se aprobó

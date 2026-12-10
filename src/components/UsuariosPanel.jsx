@@ -324,7 +324,7 @@ export default function UsuariosPanel({ ejecutivos, miUserId, db, esAdmin = fals
   }
 
   return (
-    <div className="max-w-7xl mx-auto px-5 pt-4 pb-6">
+    <div className="w-full px-6 pt-4 pb-6">
       <PageHeader title="Usuarios" subtitle="Crea usuarios, asígnales un perfil y define qué menús puede ver cada uno">
         <button
           onClick={() => setMostrarNuevo((v) => !v)}

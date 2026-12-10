@@ -36,10 +36,10 @@ function Item({ icon: Icon, label, activo, onClick, colapsado, sub, tono, title 
       onClick={onClick}
       title={colapsado ? label : title}
       className={`group relative w-full flex items-center gap-3 rounded-xl text-[13px] transition-colors ${sub ? "pl-3 pr-3 py-2" : "px-3 py-2.5"} ${
-        activo ? "bg-gradient-to-r from-[#2F7BE0] to-[#1E5AA8] text-white font-semibold shadow-[0_4px_12px_rgba(30,90,168,0.4)]" : tono === "rose" ? "text-rose-300 hover:bg-rose-500/10" : "text-slate-300/80 hover:bg-white/[0.06] hover:text-white"
+        activo ? "bg-gradient-to-r from-[#2F7BE0] to-[#1E5AA8] text-white font-semibold shadow-[0_4px_12px_rgba(30,90,168,0.4)]" : tono === "rose" ? "text-rose-300 hover:bg-rose-500/10" : "text-white hover:bg-white/[0.08]"
       } ${colapsado ? "lg:justify-center lg:px-0" : ""}`}
     >
-            <Icon size={sub ? 15 : 17} className={`shrink-0 ${activo ? "text-white" : tono === "rose" ? "" : "text-slate-400 group-hover:text-slate-200"}`} />
+            <Icon size={sub ? 15 : 17} className={`shrink-0 ${activo ? "text-white" : tono === "rose" ? "" : "text-white/80 group-hover:text-white"}`} />
       <span className={`truncate ${colapsado ? "lg:hidden" : ""}`}>{label}</span>
     </button>
   );
@@ -77,7 +77,7 @@ export default function Sidebar({ movilAbierto, onCerrarMovil, active, onChange,
 
   return (
     <div
-      className={`shrink-0 fixed lg:sticky top-0 left-0 z-50 lg:z-auto h-[100dvh] lg:h-screen overflow-y-auto text-white flex flex-col transition-[width,transform] duration-200 w-[270px] bg-gradient-to-b from-[#0C2A52] via-[#0B2547] to-[#081C38] ${
+      className={`shrink-0 fixed lg:sticky top-0 left-0 z-50 lg:z-auto h-[100dvh] lg:h-screen overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden text-white flex flex-col transition-[width,transform] duration-200 w-[270px] bg-gradient-to-b from-[#0C2A52] via-[#0B2547] to-[#081C38] ${
         movilAbierto ? "translate-x-0" : "-translate-x-full"
       } lg:translate-x-0 ${colapsado ? "lg:w-[68px]" : "lg:w-[236px]"}`}
     >
@@ -109,10 +109,10 @@ export default function Sidebar({ movilAbierto, onCerrarMovil, active, onChange,
             title={colapsado ? "Configuración" : undefined}
             aria-expanded={configAbierta}
             className={`w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] transition-colors ${
-              configAbierta ? "text-white" : "text-slate-300/80 hover:bg-white/[0.06] hover:text-white"
+              configAbierta ? "text-white" : "text-white hover:bg-white/[0.08]"
             } ${colapsado ? "lg:justify-center lg:px-0" : ""}`}
           >
-            <Settings size={17} className="shrink-0 text-slate-400" />
+            <Settings size={17} className="shrink-0 text-white/80" />
             <span className={`truncate flex-1 text-left ${colapsado ? "lg:hidden" : ""}`}>Configuración</span>
             <ChevronDown size={14} className={`shrink-0 text-slate-500 transition-transform ${configAbierta ? "rotate-180" : ""} ${colapsado ? "lg:hidden" : ""}`} />
           </button>
@@ -129,15 +129,15 @@ export default function Sidebar({ movilAbierto, onCerrarMovil, active, onChange,
 
               {datosCarga.length > 0 && (
                 <div className="mt-1.5 mb-0.5 rounded-xl bg-white/[0.04] px-3 py-2.5">
-                  <div className="flex items-center gap-2 text-[10px] font-medium uppercase tracking-[0.14em] text-slate-500 mb-1.5">
+                  <div className="flex items-center gap-2 text-[10px] font-medium uppercase tracking-[0.14em] text-white/70 mb-1.5">
                     <Database size={12} /> Datos al día
                   </div>
                   <div className="flex flex-col gap-1">
                     {datosCarga.map(([k, label]) => (
-                      <div key={k} className="flex items-center gap-2 text-[11px] text-slate-300/90">
+                      <div key={k} className="flex items-center gap-2 text-[11px] text-white">
                         <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${reciente(cargas[k].createdAt) ? "bg-emerald-400" : "bg-amber-400"}`} />
                         <span className="flex-1">{label}</span>
-                        <span className="tabular-nums text-slate-400">{fmtCarga(cargas[k].createdAt)}</span>
+                        <span className="tabular-nums text-white/70">{fmtCarga(cargas[k].createdAt)}</span>
                       </div>
                     ))}
                   </div>

@@ -165,7 +165,7 @@ export function CardTitle({ icon: Icon, children, right }) {
 
 // Contenedor estándar de toda pantalla de menú: mismo ancho y mismos márgenes
 // para que el título quede siempre en el mismo lugar.
-export const PAGE_CLASS = "w-full max-w-6xl mx-auto px-5 pt-4 pb-6";
+export const PAGE_CLASS = "w-full px-6 pt-4 pb-6";
 
 // Encabezado de página estándar: título grande + subtítulo, con espacio a
 // la derecha para un control propio de la vista (ej. el selector de Mes en

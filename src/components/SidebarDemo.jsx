@@ -37,10 +37,10 @@ function Item({ icon: Icon, label, activo, onClick, colapsado, sub, tono, title 
       onClick={onClick}
       title={colapsado ? label : title}
       className={`group relative w-full flex items-center gap-3 rounded-xl text-[13px] transition-colors ${sub ? "pl-3 pr-3 py-2" : "px-3 py-2.5"} ${
-        activo ? "bg-gradient-to-r from-[#2F7BE0] to-[#1E5AA8] text-white font-semibold shadow-[0_4px_12px_rgba(30,90,168,0.4)]" : tono === "rose" ? "text-rose-300 hover:bg-rose-500/10" : "text-slate-300/80 hover:bg-white/[0.06] hover:text-white"
+        activo ? "bg-gradient-to-r from-[#2F7BE0] to-[#1E5AA8] text-white font-semibold shadow-[0_4px_12px_rgba(30,90,168,0.4)]" : tono === "rose" ? "text-rose-300 hover:bg-rose-500/10" : "text-white hover:bg-white/[0.08]"
       } ${colapsado ? "lg:justify-center lg:px-0" : ""}`}
     >
-            <Icon size={sub ? 15 : 17} className={`shrink-0 ${activo ? "text-white" : tono === "rose" ? "" : "text-slate-400 group-hover:text-slate-200"}`} />
+            <Icon size={sub ? 15 : 17} className={`shrink-0 ${activo ? "text-white" : tono === "rose" ? "" : "text-white/80 group-hover:text-white"}`} />
       <span className={`truncate ${colapsado ? "lg:hidden" : ""}`}>{label}</span>
     </button>
   );
@@ -78,7 +78,7 @@ export default function Sidebar({ movilAbierto, onCerrarMovil, active, onChange,
 
   return (
     <div
-      className={`shrink-0 fixed lg:sticky top-0 left-0 z-50 lg:z-auto h-[100dvh] lg:h-screen overflow-y-auto text-white flex flex-col transition-[width,transform] duration-200 w-[270px] bg-gradient-to-b from-[#0C2A52] via-[#0B2547] to-[#081C38] ${
+      className={`shrink-0 fixed lg:sticky top-0 left-0 z-50 lg:z-auto h-[100dvh] lg:h-screen overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden text-white flex flex-col transition-[width,transform] duration-200 w-[270px] bg-gradient-to-b from-[#0C2A52] via-[#0B2547] to-[#081C38] ${
         movilAbierto ? "translate-x-0" : "-translate-x-full"
       } lg:translate-x-0 ${colapsado ? "lg:w-[68px]" : "lg:w-[236px]"}`}
     >
