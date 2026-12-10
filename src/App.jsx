@@ -3,6 +3,7 @@ import { Menu } from "lucide-react";
 import { normalizarBusqueda } from "./lib/helpers";
 import { EJECUTIVOS } from "./lib/constants";
 import Sidebar from "./components/Sidebar";
+import ComercialTabs from "./components/ComercialTabs";
 import SiteGate from "./components/SiteGate";
 import { puedeVer } from "./lib/permisos";
 import ErrorBoundary from "./components/ErrorBoundary";
@@ -431,6 +432,7 @@ function AppInner() {
       <div className="flex-1 min-w-0 pt-14 lg:pt-0 app-main">
         <ErrorBoundary resetKey={view}>
         <Suspense fallback={<div className="p-10 text-sm text-stone-500">Cargando…</div>}>
+        <ComercialTabs view={view} menus={menus} onChange={cambiarVista} />
         {view === "dashboard" && menus.dashboard && <ReporteEjecutivoView db={dbParaVista} onUpload={uploadMaestro} />}
         {view === "ejecutivo" && menus.ejecutivo && <EjecutivoView db={dbParaVista} onSave={saveGestion} onRevisado={markRevisado} ejecutivoFijo={esEjecutiva ? miEjecutivo : undefined} />}
         {view === "carga" && menus.carga && (

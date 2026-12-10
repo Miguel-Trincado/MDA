@@ -6,10 +6,12 @@ import {
 import { Avatar } from "./Shared";
 import { useLayout } from "../lib/layout";
 import { TorreMenu } from "./Decor";
+import { GRUPO_COMERCIAL } from "./ComercialTabs";
 import logoMda from "../assets/logo-mda-blanco.png";
 import { NOMBRE_APP } from "../demo/modo";
 
 const ICONS = {
+  comercial: Users,
   dashboard: BarChart3,
   ejecutivo: Users,
   cotizador: Calculator,
@@ -61,7 +63,12 @@ export default function Sidebar({ movilAbierto, onCerrarMovil, active, onChange,
     { key: "escrituracion", label: "Escrituración" },
     { key: "recaudacion", label: "Proyección de recaudación" },
     { key: "agenda", label: "Agenda sala piloto" },
-  ].filter((t) => menus[t.key]);
+  ].filter((t) => menus[t.key]).reduce((acc, t) => {
+    // Ejecutivo, Simulador y Agenda se agrupan en una sola entrada "Comercial".
+    if (!GRUPO_COMERCIAL.some((g) => g.key === t.key)) return [...acc, t];
+    if (acc.some((x) => x.key === "comercial")) return acc;
+    return [...acc, { key: "comercial", label: "Comercial", destino: t.key }];
+  }, []);
   const datosCarga = cargas ? CARGAS.filter(([k]) => cargas[k]) : [];
 
   function alternarConfig() {
@@ -91,7 +98,7 @@ export default function Sidebar({ movilAbierto, onCerrarMovil, active, onChange,
       <nav className="relative px-3 pt-2 flex flex-col gap-0.5">
         <div className={`px-3 pb-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-slate-500 ${colapsado ? "lg:hidden" : ""}`}>Menú</div>
         {tabs.map((t) => (
-          <Item key={t.key} icon={ICONS[t.key]} label={t.label} activo={active === t.key} onClick={() => onChange(t.key)} colapsado={colapsado} />
+          <Item key={t.key} icon={ICONS[t.key]} label={t.label} activo={t.key === "comercial" ? GRUPO_COMERCIAL.some((g) => g.key === active) : active === t.key} onClick={() => onChange(t.destino || t.key)} colapsado={colapsado} />
         ))}
       </nav>
 
